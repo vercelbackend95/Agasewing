@@ -23,31 +23,38 @@ const Contact16 = ({ className }: Contact16Props) => {
     setErrorMessage("");
     setIsLoading(true);
 
-    try {
-      const response = await fetch("/api/contact.php", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          name,
-          email,
-          message,
-          website,
-        }),
-      });
-
-      const rawResponse = await response.text();
-      let data: { ok?: boolean; error?: string } | null = null;
-
+    const payload = JSON.stringify({ name, email, message, website });
+    const post = async (url: string) => {
       try {
-        data = rawResponse ? (JSON.parse(rawResponse) as { ok?: boolean; error?: string }) : null;
+        const response = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: payload,
+        });
+        const raw = await response.text();
+        let data: { ok?: boolean; error?: string } | null = null;
+        try {
+          data = raw ? (JSON.parse(raw) as { ok?: boolean; error?: string }) : null;
+        } catch {
+          data = null;
+        }
+        return { ok: response.ok && !!data?.ok, error: data?.error || "", status: response.status };
       } catch {
-        data = null;
+        return { ok: false, error: "", status: 0 };
       }
+    };
 
-      if (!response.ok || !data?.ok) {
-        setErrorMessage(data?.error || rawResponse || "Something went wrong. Please try again.");
+    try {
+      // 1) save it in the admin panel, 2) send the e-mail. Either one is enough to receive it.
+      const saved = await post("/panel/api/message.php");
+      if (!saved.ok && saved.status === 422) {
+        setErrorMessage(saved.error || "Please check the form and try again.");
+        return;
+      }
+      const mailed = await post("/api/contact.php");
+
+      if (!saved.ok && !mailed.ok) {
+        setErrorMessage(mailed.error || saved.error || "Something went wrong. Please try again.");
         return;
       }
 

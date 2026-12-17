@@ -1,8 +1,9 @@
 export const STORE_CLOSURE = {
-  closureStart: "2026-05-27",
-  closureEnd: "2026-06-02",
-  displayUntil: "2026-06-02",
-  reopenDateLabel: "Wednesday 3 June",
+  closureStart: "2026-12-24",
+  closureEnd: "2027-01-08",
+  displayUntil: "2027-01-09",
+  reopenDate: "2027-01-09",
+  reopenDateLabel: "Saturday 9 January",
 } as const;
 
 const LONDON_TIME_ZONE = "Europe/London";
@@ -26,6 +27,9 @@ const compareDateStrings = (left: string, right: string) => left.localeCompare(r
 
 export const isClosureBannerVisible = (now: Date = new Date()) =>
   compareDateStrings(getLondonDateString(now), STORE_CLOSURE.displayUntil) <= 0;
+
+export const isStoreReopeningToday = (now: Date = new Date()) =>
+  getLondonDateString(now) === STORE_CLOSURE.reopenDate;
 
 export const isStoreClosedForHoliday = (now: Date = new Date()) => {
   const today = getLondonDateString(now);

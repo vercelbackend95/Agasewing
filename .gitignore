@@ -22,3 +22,7 @@ pnpm-debug.log*
 
 # jetbrains setting folder
 .idea/
+
+# admin panel: server-side runtime data and the one-time setup key
+public/panel/data/*.json
+public/panel/setup-key.php

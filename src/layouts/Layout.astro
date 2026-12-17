@@ -12,7 +12,7 @@ interface Props {
 const {
   title = "Sewing at Aga's",
   description = "Friendly tailoring and clothing alterations in Poole, UK.",
-  ogImage = "/og-image.png",
+  ogImage = "/og-sewingataga.png",
   ogUrl,
 } = Astro.props;
 
@@ -23,8 +23,13 @@ const resolvedOgUrl = new URL(ogUrl ?? Astro.url.pathname, Astro.site ?? Astro.u
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="icon" href="/favicon.ico" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48.png" />
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
     <meta name="viewport" content="width=device-width" />
     <meta name="generator" content={Astro.generator} />
     <title>{title}</title>
@@ -37,6 +42,7 @@ const resolvedOgUrl = new URL(ogUrl ?? Astro.url.pathname, Astro.site ?? Astro.u
     <meta property="og:image" content={resolvedOgImage} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Sewing at Aga's – garment alterations, Poole" />
     <meta property="og:url" content={resolvedOgUrl} />
 
     <meta name="twitter:card" content="summary_large_image" />
@@ -48,5 +54,39 @@ const resolvedOgUrl = new URL(ogUrl ?? Astro.url.pathname, Astro.site ?? Astro.u
     <StoreClosureBanner client:load />
     <slot />
     <CookieConsent client:load />
+    <script is:inline>
+      // Anonymous counters for the admin panel (no tracking cookies, nothing stored on visitors' devices).
+      (function () {
+        // Skip the panel itself and devices where Aga or Bartek logged in to the panel
+        if (/^\/panel(\/|$)/.test(location.pathname) || /(?:^|;\s*)aga_nostat=1/.test(document.cookie)) return;
+        var send = function (e) {
+          try {
+            var body = new URLSearchParams({ e: e });
+            if (!(navigator.sendBeacon && navigator.sendBeacon("/panel/api/track.php", body))) {
+              fetch("/panel/api/track.php", { method: "POST", body: body, keepalive: true });
+            }
+          } catch (_) {}
+        };
+        send("view");
+        var open = window.open;
+        window.open = function (url) {
+          if (/wa\.me|whatsapp/i.test(String(url))) send("whatsapp");
+          return open.apply(window, arguments);
+        };
+        document.addEventListener(
+          "click",
+          function (ev) {
+            var a = ev.target && ev.target.closest ? ev.target.closest("a[href]") : null;
+            if (!a) return;
+            var h = a.getAttribute("href") || "";
+            if (/^tel:/i.test(h)) send("call");
+            else if (/^mailto:/i.test(h)) send("email");
+            else if (/wa\.me|whatsapp/i.test(h)) send("whatsapp");
+            else if (/google\.[^/]+\/maps|maps\.google|maps\.app\.goo\.gl|goo\.gl\/maps/i.test(h)) send("directions");
+          },
+          true,
+        );
+      })();
+    </script>
   </body>
 </html>

@@ -5,37 +5,39 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AvatarCircles } from "@/components/ui/avatar-circles";
 import { TextAnimate } from "@/registry/magicui/text-animate";
 import { InteractiveHoverButton } from "@/components/ui/interactive-hover-button";
-import { isStoreClosedForHoliday, STORE_CLOSURE } from "@/lib/store-closure";
+import {
+  addDays,
+  DEFAULT_SETTINGS,
+  formatDayHours,
+  formatLongDate,
+  formatTime,
+  getBannerState,
+  getDayHours,
+  loadSiteSettings,
+  WEEK_DAYS,
+  type BannerSettings,
+  type OpeningHours,
+} from "@/lib/site-settings";
 import { cn } from "@/lib/utils";
 
 interface Hero13Props {
   className?: string;
 }
 
+// Real reviewers from the Google Business Profile of Sewing at Aga (5-star reviews).
+const GOOGLE_REVIEWS_URL =
+  "https://www.google.com/search?q=Sewing+at+Aga+4+Victoria+Rd+Poole+BH12+3BB+reviews";
+const GOOGLE_REVIEW_TOTAL = 26;
+const googleAvatar = (id: string) => `https://lh3.googleusercontent.com/${id}=s80-c`;
+
 const avatars = [
-  { imageUrl: "https://avatars.githubusercontent.com/u/16860528", profileUrl: "https://github.com/dillionverma" },
-  { imageUrl: "https://avatars.githubusercontent.com/u/20110627", profileUrl: "https://github.com/tomonarifeehan" },
-  { imageUrl: "https://avatars.githubusercontent.com/u/106103625", profileUrl: "https://github.com/BankkRoll" },
-  { imageUrl: "https://avatars.githubusercontent.com/u/59228569", profileUrl: "https://github.com/safethecode" },
-  { imageUrl: "https://avatars.githubusercontent.com/u/59442788", profileUrl: "https://github.com/sanjay-mali" },
-  { imageUrl: "https://avatars.githubusercontent.com/u/89768406", profileUrl: "https://github.com/itsarghyadas" },
+  { imageUrl: googleAvatar("a-/ALV-UjX06SA5Y2Fwp_MoTNYpsRoUl1yEQKWooK8Ws4pyUAWUDCl5DfxJkQ"), profileUrl: GOOGLE_REVIEWS_URL, name: "Rebeca F" },
+  { imageUrl: googleAvatar("a/ACg8ocIeK4BpmsRt352H0ZVHD0OcAr1esLlY29SNKcSu6a2l_oJ-JQ"), profileUrl: GOOGLE_REVIEWS_URL, name: "Alison Janes" },
+  { imageUrl: googleAvatar("a/ACg8ocKkhrOrXgfmVBJuScorblVWPzMVd9Ul3iGXZVVaOha9aqLB_g"), profileUrl: GOOGLE_REVIEWS_URL, name: "Sinclair Lawler" },
+  { imageUrl: googleAvatar("a/ACg8ocJtqeBga4_vIaTFoIM_61JRpLqCUFn6mKYuTZ5FzgIEb2_MdQ"), profileUrl: GOOGLE_REVIEWS_URL, name: "Samantha Keeley" },
+  { imageUrl: googleAvatar("a/ACg8ocLlV-WkP5yQXzHtXnzqM3alVSGPjmwC-NqaNiP_OyYb7aFpdg"), profileUrl: GOOGLE_REVIEWS_URL, name: "Clare Miles" },
+  { imageUrl: googleAvatar("a-/ALV-UjUnlFfEMymCPOYkyM9vOMTrWcMu4i2p_ULXvfb7G4TPE4TH2II"), profileUrl: GOOGLE_REVIEWS_URL, name: "Clifford Johnson" },
 ];
-
-const OPENING_HOURS: Record<number, { open: number; close: number } | null> = {
-  0: null, // Sun
-  1: { open: 9, close: 17 }, // Mon
-  2: { open: 9, close: 17 }, // Tue
-  3: { open: 9, close: 17 }, // Wed
-  4: null, // Thu
-  5: { open: 9, close: 17 }, // Fri
-  6: { open: 9, close: 14 }, // Sat
-};
-
-const formatHour = (hour: number) => {
-  const period = hour >= 12 ? "pm" : "am";
-  const twelveHour = hour % 12 || 12;
-  return `${twelveHour}${period}`;
-};
 
 const getLondonNow = () => {
   const parts = new Intl.DateTimeFormat("en-GB", {
@@ -63,60 +65,59 @@ const getLondonNow = () => {
   return { day: dayMap[weekday] ?? 1, hour, minute };
 };
 
-const getOpeningStatus = () => {
-  if (isStoreClosedForHoliday()) {
-    return `Closed for temporary closure • Reopens ${STORE_CLOSURE.reopenDateLabel}`;
+const getReopenLabel = (closure: BannerSettings) => formatLongDate(addDays(closure.closedTo, 1));
+
+const isClosedForHoliday = (closure: BannerSettings | null): closure is BannerSettings =>
+  !!closure && getBannerState(closure) === "closed";
+
+const getOpeningStatus = (closure: BannerSettings | null, hours: OpeningHours) => {
+  if (isClosedForHoliday(closure)) {
+    return `Closed for temporary closure • Reopens ${getReopenLabel(closure)}`;
   }
 
   const { day, hour, minute } = getLondonNow();
-  const currentHours = OPENING_HOURS[day];
+  const currentHours = getDayHours(hours, day);
   const currentTime = hour * 60 + minute;
 
   if (currentHours) {
-    const openAt = currentHours.open * 60;
-    const closeAt = currentHours.close * 60;
-
-    if (currentTime >= openAt && currentTime < closeAt) {
-      return `Open now • Closes at ${formatHour(currentHours.close)}`;
+    if (currentTime >= currentHours.open && currentTime < currentHours.close) {
+      return `Open now • Closes at ${formatTime(currentHours.closeLabel)}`;
     }
-    if (currentTime < openAt) {
-      return `Closed • Opens at ${formatHour(currentHours.open)}`;
+    if (currentTime < currentHours.open) {
+      return `Closed • Opens at ${formatTime(currentHours.openLabel)}`;
     }
   }
 
   for (let offset = 1; offset <= 7; offset += 1) {
-    const nextDay = (day + offset) % 7;
-    const nextHours = OPENING_HOURS[nextDay];
+    const nextHours = getDayHours(hours, day + offset);
     if (!nextHours) continue;
 
-    if (offset === 1) return `Closed • Opens tomorrow ${formatHour(nextHours.open)}`;
-    return `Closed • Opens at ${formatHour(nextHours.open)}`;
+    if (offset === 1) return `Closed • Opens tomorrow ${formatTime(nextHours.openLabel)}`;
+    return `Closed • Opens at ${formatTime(nextHours.openLabel)}`;
   }
 
   return "Closed";
 };
 
-const getOpeningInsight = () => {
-  if (isStoreClosedForHoliday()) {
-    return `Closed for temporary closure — reopens ${STORE_CLOSURE.reopenDateLabel}`;
+const getOpeningInsight = (closure: BannerSettings | null, hours: OpeningHours) => {
+  if (isClosedForHoliday(closure)) {
+    return `Closed for temporary closure — reopens ${getReopenLabel(closure)}`;
   }
 
   const { day, hour, minute } = getLondonNow();
-  const currentHours = OPENING_HOURS[day];
+  const currentHours = getDayHours(hours, day);
   const currentTime = hour * 60 + minute;
 
   if (currentHours) {
-    const openAt = currentHours.open * 60;
-    const closeAt = currentHours.close * 60;
-
-    if (currentTime >= openAt && currentTime < closeAt) return `Open now — closes ${formatHour(currentHours.close)}`;
-    if (currentTime < openAt) return `Closed now — opens ${formatHour(currentHours.open)}`;
+    if (currentTime >= currentHours.open && currentTime < currentHours.close) {
+      return `Open now — closes ${formatTime(currentHours.closeLabel)}`;
+    }
+    if (currentTime < currentHours.open) return `Closed now — opens ${formatTime(currentHours.openLabel)}`;
   }
 
   for (let offset = 1; offset <= 7; offset += 1) {
-    const nextDay = (day + offset) % 7;
-    const nextHours = OPENING_HOURS[nextDay];
-    if (nextHours) return `Closed now — opens ${formatHour(nextHours.open)}`;
+    const nextHours = getDayHours(hours, day + offset);
+    if (nextHours) return `Closed now — opens ${formatTime(nextHours.openLabel)}`;
   }
 
   return "Closed";
@@ -127,22 +128,29 @@ const Hero13 = ({ className }: Hero13Props) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   // Compute live strings on render (cheap) and memoize rows (static)
-  const openingStatus = getOpeningStatus();
-  const openingInsight = getOpeningInsight();
+  const [closure, setClosure] = useState<BannerSettings | null>(null);
+  const [hours, setHours] = useState<OpeningHours>(DEFAULT_SETTINGS.hours);
+
+  useEffect(() => {
+    let active = true;
+    loadSiteSettings().then((settings) => {
+      if (!active) return;
+      setClosure(settings.banner);
+      setHours(settings.hours);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const openingStatus = getOpeningStatus(closure, hours);
+  const openingInsight = getOpeningInsight(closure, hours);
   const isOpenNow = openingStatus.includes("Open now");
   const { day: todayIndex } = getLondonNow();
 
   const openingHoursRows = useMemo(
-    () => [
-      { index: 1, day: "Monday", hours: "9am – 5pm" },
-      { index: 2, day: "Tuesday", hours: "9am – 5pm" },
-      { index: 3, day: "Wednesday", hours: "9am – 5pm" },
-      { index: 4, day: "Thursday", hours: "Closed" },
-      { index: 5, day: "Friday", hours: "9am – 5pm" },
-      { index: 6, day: "Saturday", hours: "9am – 2pm" },
-      { index: 0, day: "Sunday", hours: "Closed" },
-    ],
-    [],
+    () => WEEK_DAYS.map(({ key, index, label }) => ({ index, day: label, hours: formatDayHours(hours[key]) })),
+    [hours],
   );
 
   // Force playback on mobile browsers that ignore the initial autoplay.
@@ -243,7 +251,6 @@ const Hero13 = ({ className }: Hero13Props) => {
         preload="metadata"
         controls={false}
       >
-        {/* TODO: Add /public/hero-poster.jpg if this placeholder file is missing. */}
         <source src="/agasewingclip.mp4" type="video/mp4" />
       </video>
       <div className="absolute inset-0 bg-black/45" aria-hidden="true" />
@@ -345,7 +352,15 @@ const Hero13 = ({ className }: Hero13Props) => {
         </div>
 
         <div className="mt-6">
-          <AvatarCircles numPeople={99} avatarUrls={avatars} />
+          <a
+            href={GOOGLE_REVIEWS_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Read our ${GOOGLE_REVIEW_TOTAL} Google reviews`}
+            className="inline-flex"
+          >
+            <AvatarCircles numPeople={GOOGLE_REVIEW_TOTAL - avatars.length} avatarUrls={avatars} />
+          </a>
         </div>
       </div>
 

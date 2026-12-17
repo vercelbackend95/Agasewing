@@ -1,5 +1,6 @@
 import * as React from "react";
 
+import { DEFAULT_SETTINGS, formatPrice, loadSiteSettings } from "@/lib/site-settings";
 import { cn } from "@/lib/utils";
 
 import {
@@ -9,96 +10,23 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 
-const pricingCategories = [
-  {
-    title: "Jeans & Trousers",
-    image: "/pictures/pricing/jeans-bg.webp",
-    prices: [
-      ["Jeans: Shorten", "£14"],
-      ["Jeans: Zip", "£18"],
-      ["Jeans: Button", "£8"],
-      ["Jeans: Tapered", "from £20"],
-      ["Jeans: Waist Altered", "£22"],
-      ["Jeans: Repairs", "from £8"],
-      ["Jeans: Button Fly Exchange for Zip", "£18"],
-      ["Jeans: Original Hem", "from £16"],
-      ["Trousers: Shortened", "£14"],
-      ["Trousers: Shortened w/ Tape", "£16"],
-      ["Trousers: Zip", "£18"],
-      ["Trousers: Lengthened", "£16"],
-      ["Trousers: Turn Ups", "£28"],
-      ["Trousers: Tapered", "£22"],
-      ["Trousers: Waist", "£20"],
-      ["Trousers: Insert V", "£28"],
-      ["Trousers: Half Pocket", "£14"],
-      ["Trousers: Full Pocket", "£22"],
-    ],
-  },
-  {
-    title: "Shirts & Blouses",
-    image: "/pictures/pricing/shirts-bg.webp",
-    prices: [
-      ["T-Shirt Length", "£14"],
-      ["Sleeve Shortening", "£22"],
-      ["Side Adjustment", "£12"],
-      ["Shirt Length", "£14"],
-      ["Shirt Sleeves", "£20"],
-      ["Shirt Sides", "£20"],
-    ],
-  },
-  {
-    title: "Eve Dress / Bridal",
-    image: "/pictures/pricing/bridal-bg.webp",
-    prices: [
-      ["Shorten", "£28"],
-      ["Shorten Straps", "£12"],
-      ["Zip", "£20"],
-      ["Taking In", "£28"],
-    ],
-  },
-  {
-    title: "Skirts",
-    image: "/pictures/pricing/skirts-bg.webp",
-    prices: [
-      ["Shorten", "£15"],
-      ["Zip", "£18"],
-      ["Waist hips", "£22"],
-      ["Replace elastic", "£22"],
-    ],
-  },
-  {
-    title: "Jackets & Coats",
-    image: "/pictures/pricing/jackets-bg.webp",
-    prices: [
-      ["Zip", "£32"],
-      ["Zip in Pocket", "£22"],
-      ["Zip in Leather Jacket", "£45"],
-      ["Shorten Sleeves", "£26"],
-      ["Shorten Length", "£34"],
-      ["Jacket Relined", "£70"],
-      ["Coat Relined", "£80"],
-      ["Shorten Leather Jacket", "£36"],
-      ["Shorten Leather Sleeve", "£32"],
-    ],
-  },
-  {
-    title: "Curtains",
-    image: "/pictures/pricing/curtains-bg.webp",
-    prices: [
-      ["46\" Wide", "£42"],
-      ["66\" Wide", "£52"],
-      ["90\" Wide", "£60"],
-      ["Net per Metre", "£6"],
-    ],
-  },
-];
-
 interface PricingAccordionProps {
   className?: string;
 }
 
 const PricingAccordion = ({ className }: PricingAccordionProps) => {
   const [openItem, setOpenItem] = React.useState<string>("");
+  const [pricingCategories, setPricingCategories] = React.useState(DEFAULT_SETTINGS.pricing);
+
+  React.useEffect(() => {
+    let active = true;
+    loadSiteSettings().then((settings) => {
+      if (active && settings.pricing.length > 0) setPricingCategories(settings.pricing);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
   const shouldScrollRef = React.useRef(false);
 
   React.useEffect(() => {
@@ -175,10 +103,10 @@ const PricingAccordion = ({ className }: PricingAccordionProps) => {
               <AccordionContent className="px-4 md:px-6">
                 <div className="max-w-xl origin-top rounded-2xl bg-white/85 p-3 shadow-[0_8px_30px_rgba(0,0,0,0.12)] backdrop-blur-[2px] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none group-open:rounded-md group-open:bg-white/95 group-open:shadow-[0_14px_40px_rgba(0,0,0,0.2)] group-open:backdrop-blur-sm">
                   <ul className="divide-y opacity-0 -translate-y-1 transition-[opacity,transform,filter] duration-500 ease-out motion-reduce:translate-y-0 motion-reduce:transition-none group-open:opacity-100 group-open:translate-y-0">
-                    {category.prices.map(([name, price]) => (
-                      <li key={name} className="flex items-center justify-between py-3 text-base">
-                        <span className="text-[#2A2F3A]">{name}</span>
-                        <span className="font-semibold text-[rgba(255,74,1,1)]">{price}</span>
+                    {category.items.map((item, itemIndex) => (
+                      <li key={`${item.name}-${itemIndex}`} className="flex items-center justify-between gap-4 py-3 text-base">
+                        <span className="text-[#2A2F3A]">{item.name}</span>
+                        <span className="shrink-0 font-semibold text-[rgba(255,74,1,1)]">{formatPrice(item)}</span>
                       </li>
                     ))}
                   </ul>

@@ -4,7 +4,10 @@ import { motion } from "framer-motion";
 import React from "react";
 
 import { InteractiveHoverButton } from "@/components/ui/interactive-hover-button";
+import { DEFAULT_SETTINGS, loadSiteSettings, type BasePhoto, type GalleryPhoto } from "@/lib/site-settings";
 import { cn } from "@/lib/utils";
+
+type GalleryImage = { src: string; alt: string; height: string; aspect?: string };
 
 interface Gallery25Props {
   className?: string;
@@ -14,72 +17,36 @@ const Gallery25 = ({ className }: Gallery25Props) => {
   const [activeImageIndex, setActiveImageIndex] = React.useState<number | null>(null);
   const touchStartXRef = React.useRef<number | null>(null);
 
-  const column1Images = [
-    {
-      src: "/pictures/5.webp",
-      alt: "Pattern cutting on colorful fabric",
-      height: "23rem",
-    },
-    {
-      src: "/pictures/9.webp",
-      alt: "White lace wedding dress in progress",
-      height: "28rem",
-    },
-    {
-      src: "/pictures/7.webp",
-      alt: "Tailored red leather skirt on a mannequin",
-      height: "12rem",
-    },
-  ];
+  const [uploaded, setUploaded] = React.useState<GalleryPhoto[]>([]);
+  const [basePhotos, setBasePhotos] = React.useState<BasePhoto[]>(DEFAULT_SETTINGS.galleryBase);
 
-  const column2Images = [
-    {
-      src: "/pictures/2.webp",
-      alt: "Tailored jacket pocket detail",
-      height: "13rem",
-    },
-    {
-      src: "/pictures/8.webp",
-      alt: "Handmade fascinator hat",
-      height: "32rem",
-    },
-    {
-      src: "/pictures/10.webp",
-      alt: "Embroidered white floral gown details",
-      height: "18rem",
-    },
-  ];
+  React.useEffect(() => {
+    let active = true;
+    loadSiteSettings().then((settings) => {
+      if (!active) return;
+      setUploaded(settings.gallery ?? []);
+      setBasePhotos(settings.galleryBase ?? DEFAULT_SETTINGS.galleryBase);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  const column3Images = [
-    {
-      src: "/pictures/4.webp",
-      alt: "Pink couture dress in the studio",
-      height: "32rem",
-    },
-    {
-      src: "/pictures/6.webp",
-      alt: "Custom garments on a rack",
-      height: "32rem",
-    },
-  ];
-
-  const column4Images = [
-    {
-      src: "/pictures/11.webp",
-      alt: "Vintage collage with buttons and butterflies",
-      height: "13rem",
-    },
-    {
-      src: "/pictures/1.webp",
-      alt: "Dress form with floral custom dress",
-      height: "22.5rem",
-    },
-    {
-      src: "/pictures/3.webp",
-      alt: "Corset-inspired bespoke dress",
-      height: "22rem",
-    },
-  ];
+  // Built-in photos keep their column; photos added in the panel go on top, newest first (round-robin).
+  const columns: GalleryImage[][] = [[], [], [], []];
+  uploaded.forEach((photo, index) => {
+    columns[index % 4].push({
+      src: photo.src,
+      alt: photo.alt || "Recent work by Sewing at Aga's",
+      height: "auto",
+      aspect: photo.w && photo.h ? `${photo.w} / ${photo.h}` : "3 / 4",
+    });
+  });
+  basePhotos.forEach((photo) => {
+    const col = Math.min(4, Math.max(1, photo.col || 1)) - 1;
+    columns[col].push({ src: photo.src, alt: photo.alt || "Work by Sewing at Aga's", height: photo.height || "20rem" });
+  });
+  const [column1Images, column2Images, column3Images, column4Images] = columns;
 
   const allImages = [...column1Images, ...column2Images, ...column3Images, ...column4Images];
 
@@ -144,9 +111,9 @@ const Gallery25 = ({ className }: Gallery25Props) => {
                   duration: 0.5,
                   delay: index * 0.1,
                 }}
-                key={index}
+                key={image.src}
                 className="w-full overflow-hidden rounded-2xl bg-muted"
-                style={{ height: image.height }}
+                style={image.aspect ? { aspectRatio: image.aspect } : { height: image.height }}
               >
                 <img
                   className="h-full w-full cursor-pointer rounded-2xl object-cover"
@@ -175,9 +142,9 @@ const Gallery25 = ({ className }: Gallery25Props) => {
                   duration: 0.5,
                   delay: index * 0.1,
                 }}
-                key={index}
+                key={image.src}
                 className="w-full overflow-hidden rounded-2xl bg-muted"
-                style={{ height: image.height }}
+                style={image.aspect ? { aspectRatio: image.aspect } : { height: image.height }}
               >
                 <img
                   className="h-full w-full cursor-pointer rounded-2xl object-cover"
@@ -206,9 +173,9 @@ const Gallery25 = ({ className }: Gallery25Props) => {
                   duration: 0.5,
                   delay: index * 0.1,
                 }}
-                key={index}
+                key={image.src}
                 className="w-full overflow-hidden rounded-2xl bg-muted"
-                style={{ height: image.height }}
+                style={image.aspect ? { aspectRatio: image.aspect } : { height: image.height }}
               >
                 <img
                   className="h-full w-full cursor-pointer rounded-2xl object-cover"
@@ -237,9 +204,9 @@ const Gallery25 = ({ className }: Gallery25Props) => {
                   duration: 0.5,
                   delay: index * 0.1,
                 }}
-                key={index}
+                key={image.src}
                 className="w-full overflow-hidden rounded-2xl bg-muted"
-                style={{ height: image.height }}
+                style={image.aspect ? { aspectRatio: image.aspect } : { height: image.height }}
               >
                 <img
                   className="h-full w-full cursor-pointer rounded-2xl object-cover"
