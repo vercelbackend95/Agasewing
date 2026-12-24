@@ -50,8 +50,9 @@ jobs:
           exit 1
       - name: Check the live site
         run: |
-          bundle=$(grep -o '_astro/Hero13[A-Za-z0-9_.-]*' dist/index.html | head -1)
-          curl -fsS --retry 3 "https://sewingataga.co.uk/?deploy=$GITHUB_SHA" | grep -q "$bundle"
-          curl -fsS "https://sewingataga.co.uk/$bundle" -o /dev/null
+          # answers go to files first: "curl | grep -q" fails when grep stops reading early
+          curl -fsS --retry 3 "https://sewingataga.co.uk/?deploy=$GITHUB_SHA" -o /tmp/page.html
+          cmp /tmp/page.html dist/index.html
           curl -fsS https://sewingataga.co.uk/panel/ -o /dev/null
-          curl -fsS https://sewingataga.co.uk/panel/api/settings.php | grep -q '"banner"'
+          curl -fsS https://sewingataga.co.uk/panel/api/settings.php -o /tmp/settings.json
+          grep -q '"banner"' /tmp/settings.json
