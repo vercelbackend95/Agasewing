@@ -1,0 +1,377 @@
+{
+  "banner": {
+    "enabled": false,
+    "template": "christmas",
+    "closedFrom": "2026-12-24",
+    "closedTo": "2027-01-08"
+  },
+  "hours": {
+    "monday": {
+      "closed": false,
+      "open": "09:00",
+      "close": "17:00"
+    },
+    "tuesday": {
+      "closed": false,
+      "open": "09:00",
+      "close": "17:00"
+    },
+    "wednesday": {
+      "closed": false,
+      "open": "09:00",
+      "close": "17:00"
+    },
+    "thursday": {
+      "closed": true,
+      "open": "09:00",
+      "close": "17:00"
+    },
+    "friday": {
+      "closed": false,
+      "open": "09:00",
+      "close": "17:00"
+    },
+    "saturday": {
+      "closed": false,
+      "open": "09:00",
+      "close": "14:00"
+    },
+    "sunday": {
+      "closed": true,
+      "open": "09:00",
+      "close": "17:00"
+    }
+  },
+  "pricing": [
+    {
+      "title": "Jeans & Trousers",
+      "image": "/pictures/pricing/jeans-bg.webp",
+      "items": [
+        {
+          "name": "Jeans: Shorten",
+          "price": 14,
+          "from": false
+        },
+        {
+          "name": "Jeans: Zip",
+          "price": 18,
+          "from": false
+        },
+        {
+          "name": "Jeans: Button",
+          "price": 8,
+          "from": false
+        },
+        {
+          "name": "Jeans: Tapered",
+          "price": 20,
+          "from": true
+        },
+        {
+          "name": "Jeans: Waist Altered",
+          "price": 22,
+          "from": false
+        },
+        {
+          "name": "Jeans: Repairs",
+          "price": 8,
+          "from": true
+        },
+        {
+          "name": "Jeans: Button Fly Exchange for Zip",
+          "price": 18,
+          "from": false
+        },
+        {
+          "name": "Jeans: Original Hem",
+          "price": 16,
+          "from": true
+        },
+        {
+          "name": "Trousers: Shortened",
+          "price": 14,
+          "from": false
+        },
+        {
+          "name": "Trousers: Shortened w/ Tape",
+          "price": 16,
+          "from": false
+        },
+        {
+          "name": "Trousers: Zip",
+          "price": 18,
+          "from": false
+        },
+        {
+          "name": "Trousers: Lengthened",
+          "price": 16,
+          "from": false
+        },
+        {
+          "name": "Trousers: Turn Ups",
+          "price": 28,
+          "from": false
+        },
+        {
+          "name": "Trousers: Tapered",
+          "price": 22,
+          "from": false
+        },
+        {
+          "name": "Trousers: Waist",
+          "price": 20,
+          "from": false
+        },
+        {
+          "name": "Trousers: Insert V",
+          "price": 28,
+          "from": false
+        },
+        {
+          "name": "Trousers: Half Pocket",
+          "price": 14,
+          "from": false
+        },
+        {
+          "name": "Trousers: Full Pocket",
+          "price": 22,
+          "from": false
+        }
+      ]
+    },
+    {
+      "title": "Shirts & Blouses",
+      "image": "/pictures/pricing/shirts-bg.webp",
+      "items": [
+        {
+          "name": "T-Shirt Length",
+          "price": 14,
+          "from": false
+        },
+        {
+          "name": "Sleeve Shortening",
+          "price": 22,
+          "from": false
+        },
+        {
+          "name": "Side Adjustment",
+          "price": 12,
+          "from": false
+        },
+        {
+          "name": "Shirt Length",
+          "price": 14,
+          "from": false
+        },
+        {
+          "name": "Shirt Sleeves",
+          "price": 20,
+          "from": false
+        },
+        {
+          "name": "Shirt Sides",
+          "price": 20,
+          "from": false
+        }
+      ]
+    },
+    {
+      "title": "Eve Dress / Bridal",
+      "image": "/pictures/pricing/bridal-bg.webp",
+      "items": [
+        {
+          "name": "Shorten",
+          "price": 28,
+          "from": false
+        },
+        {
+          "name": "Shorten Straps",
+          "price": 12,
+          "from": false
+        },
+        {
+          "name": "Zip",
+          "price": 20,
+          "from": false
+        },
+        {
+          "name": "Taking In",
+          "price": 28,
+          "from": false
+        }
+      ]
+    },
+    {
+      "title": "Skirts",
+      "image": "/pictures/pricing/skirts-bg.webp",
+      "items": [
+        {
+          "name": "Shorten",
+          "price": 15,
+          "from": false
+        },
+        {
+          "name": "Zip",
+          "price": 18,
+          "from": false
+        },
+        {
+          "name": "Waist hips",
+          "price": 22,
+          "from": false
+        },
+        {
+          "name": "Replace elastic",
+          "price": 22,
+          "from": false
+        }
+      ]
+    },
+    {
+      "title": "Jackets & Coats",
+      "image": "/pictures/pricing/jackets-bg.webp",
+      "items": [
+        {
+          "name": "Zip",
+          "price": 32,
+          "from": false
+        },
+        {
+          "name": "Zip in Pocket",
+          "price": 22,
+          "from": false
+        },
+        {
+          "name": "Zip in Leather Jacket",
+          "price": 45,
+          "from": false
+        },
+        {
+          "name": "Shorten Sleeves",
+          "price": 26,
+          "from": false
+        },
+        {
+          "name": "Shorten Length",
+          "price": 34,
+          "from": false
+        },
+        {
+          "name": "Jacket Relined",
+          "price": 70,
+          "from": false
+        },
+        {
+          "name": "Coat Relined",
+          "price": 80,
+          "from": false
+        },
+        {
+          "name": "Shorten Leather Jacket",
+          "price": 36,
+          "from": false
+        },
+        {
+          "name": "Shorten Leather Sleeve",
+          "price": 32,
+          "from": false
+        }
+      ]
+    },
+    {
+      "title": "Curtains",
+      "image": "/pictures/pricing/curtains-bg.webp",
+      "items": [
+        {
+          "name": "46\" Wide",
+          "price": 42,
+          "from": false
+        },
+        {
+          "name": "66\" Wide",
+          "price": 52,
+          "from": false
+        },
+        {
+          "name": "90\" Wide",
+          "price": 60,
+          "from": false
+        },
+        {
+          "name": "Net per Metre",
+          "price": 6,
+          "from": false
+        }
+      ]
+    }
+  ],
+  "gallery": [],
+  "galleryBase": [
+    {
+      "src": "/pictures/5.webp",
+      "alt": "Pattern cutting on colorful fabric",
+      "height": "23rem",
+      "col": 1
+    },
+    {
+      "src": "/pictures/9.webp",
+      "alt": "White lace wedding dress in progress",
+      "height": "28rem",
+      "col": 1
+    },
+    {
+      "src": "/pictures/7.webp",
+      "alt": "Tailored red leather skirt on a mannequin",
+      "height": "12rem",
+      "col": 1
+    },
+    {
+      "src": "/pictures/2.webp",
+      "alt": "Tailored jacket pocket detail",
+      "height": "13rem",
+      "col": 2
+    },
+    {
+      "src": "/pictures/8.webp",
+      "alt": "Handmade fascinator hat",
+      "height": "32rem",
+      "col": 2
+    },
+    {
+      "src": "/pictures/10.webp",
+      "alt": "Embroidered white floral gown details",
+      "height": "18rem",
+      "col": 2
+    },
+    {
+      "src": "/pictures/4.webp",
+      "alt": "Pink couture dress in the studio",
+      "height": "32rem",
+      "col": 3
+    },
+    {
+      "src": "/pictures/6.webp",
+      "alt": "Custom garments on a rack",
+      "height": "32rem",
+      "col": 3
+    },
+    {
+      "src": "/pictures/11.webp",
+      "alt": "Vintage collage with buttons and butterflies",
+      "height": "13rem",
+      "col": 4
+    },
+    {
+      "src": "/pictures/1.webp",
+      "alt": "Dress form with floral custom dress",
+      "height": "22.5rem",
+      "col": 4
+    },
+    {
+      "src": "/pictures/3.webp",
+      "alt": "Corset-inspired bespoke dress",
+      "height": "22rem",
+      "col": 4
+    }
+  ]
+}
