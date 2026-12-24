@@ -19,7 +19,7 @@ Prosty panel po polsku (PHP, bez bazy danych) do:
 ## Pierwsze wdrożenie (jednorazowo)
 
 1. `npm run build`
-2. Wgraj **całą** zawartość `dist/` do `public_html` na serwerze (tak jak dotąd).
+2. Wgrywanie jest automatyczne, patrz „Wgrywanie na serwer” niżej.
    Razem z nią trafi katalog `panel/` (z plikami `.htaccess`).
 3. Plik `public/panel/setup-key.php` (nie jest w gicie) zawiera jednorazowy klucz instalacyjny
    i trafia na serwer razem z `dist/panel/`.
@@ -75,6 +75,6 @@ Po opublikowaniu banera (i po pytaniu o Google) panel pyta „Czy opublikować t
 
 ## Wgrywanie na serwer (GitHub Actions)
 
-Każdy push na `main` buduje stronę i wgrywa ją na seohost (`.github/workflows/deploy.yml`, `scripts/deploy.py`).
-Potrzebne sekrety repozytorium: `FTP_USER`, `FTP_PASSWORD`.
-Wdrożenie niczego nie usuwa i nie rusza: `panel/data`, `panel/setup-key.php`, `uploads`, `api`.
+Każdy push na `main` buduje stronę (`.github/workflows/deploy.yml`) i odkłada gotową wersję na gałęzi `deploy`.
+Potem serwer sam ją stamtąd pobiera (`/panel/update.php`). Nie potrzeba do tego żadnych haseł.
+Aktualizacja niczego nie usuwa i nie rusza: `panel/data`, `panel/setup-key.php`, `uploads`, `api`.
