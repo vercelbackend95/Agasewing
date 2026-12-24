@@ -7,12 +7,13 @@ import { TextAnimate } from "@/registry/magicui/text-animate";
 import { InteractiveHoverButton } from "@/components/ui/interactive-hover-button";
 import {
   addDays,
+  closureName,
   DEFAULT_SETTINGS,
   formatDayHours,
-  formatLongDate,
-  formatTime,
-  getBannerState,
-  getDayHours,
+  formatShortDate,
+  getLondonClock,
+  getOpeningStatus,
+  isClosureDay,
   loadSiteSettings,
   WEEK_DAYS,
   type BannerSettings,
@@ -39,90 +40,6 @@ const avatars = [
   { imageUrl: googleAvatar("a-/ALV-UjUnlFfEMymCPOYkyM9vOMTrWcMu4i2p_ULXvfb7G4TPE4TH2II"), profileUrl: GOOGLE_REVIEWS_URL, name: "Clifford Johnson" },
 ];
 
-const getLondonNow = () => {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Europe/London",
-    weekday: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).formatToParts(new Date());
-
-  const weekday = parts.find((part) => part.type === "weekday")?.value ?? "Mon";
-  const hour = Number(parts.find((part) => part.type === "hour")?.value ?? 0);
-  const minute = Number(parts.find((part) => part.type === "minute")?.value ?? 0);
-
-  const dayMap: Record<string, number> = {
-    Sun: 0,
-    Mon: 1,
-    Tue: 2,
-    Wed: 3,
-    Thu: 4,
-    Fri: 5,
-    Sat: 6,
-  };
-
-  return { day: dayMap[weekday] ?? 1, hour, minute };
-};
-
-const getReopenLabel = (closure: BannerSettings) => formatLongDate(addDays(closure.closedTo, 1));
-
-const isClosedForHoliday = (closure: BannerSettings | null): closure is BannerSettings =>
-  !!closure && getBannerState(closure) === "closed";
-
-const getOpeningStatus = (closure: BannerSettings | null, hours: OpeningHours) => {
-  if (isClosedForHoliday(closure)) {
-    return `Closed for temporary closure • Reopens ${getReopenLabel(closure)}`;
-  }
-
-  const { day, hour, minute } = getLondonNow();
-  const currentHours = getDayHours(hours, day);
-  const currentTime = hour * 60 + minute;
-
-  if (currentHours) {
-    if (currentTime >= currentHours.open && currentTime < currentHours.close) {
-      return `Open now • Closes at ${formatTime(currentHours.closeLabel)}`;
-    }
-    if (currentTime < currentHours.open) {
-      return `Closed • Opens at ${formatTime(currentHours.openLabel)}`;
-    }
-  }
-
-  for (let offset = 1; offset <= 7; offset += 1) {
-    const nextHours = getDayHours(hours, day + offset);
-    if (!nextHours) continue;
-
-    if (offset === 1) return `Closed • Opens tomorrow ${formatTime(nextHours.openLabel)}`;
-    return `Closed • Opens at ${formatTime(nextHours.openLabel)}`;
-  }
-
-  return "Closed";
-};
-
-const getOpeningInsight = (closure: BannerSettings | null, hours: OpeningHours) => {
-  if (isClosedForHoliday(closure)) {
-    return `Closed for temporary closure — reopens ${getReopenLabel(closure)}`;
-  }
-
-  const { day, hour, minute } = getLondonNow();
-  const currentHours = getDayHours(hours, day);
-  const currentTime = hour * 60 + minute;
-
-  if (currentHours) {
-    if (currentTime >= currentHours.open && currentTime < currentHours.close) {
-      return `Open now — closes ${formatTime(currentHours.closeLabel)}`;
-    }
-    if (currentTime < currentHours.open) return `Closed now — opens ${formatTime(currentHours.openLabel)}`;
-  }
-
-  for (let offset = 1; offset <= 7; offset += 1) {
-    const nextHours = getDayHours(hours, day + offset);
-    if (nextHours) return `Closed now — opens ${formatTime(nextHours.openLabel)}`;
-  }
-
-  return "Closed";
-};
-
 const Hero13 = ({ className }: Hero13Props) => {
   const [isHoursOpen, setIsHoursOpen] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -130,6 +47,8 @@ const Hero13 = ({ className }: Hero13Props) => {
   // Compute live strings on render (cheap) and memoize rows (static)
   const [closure, setClosure] = useState<BannerSettings | null>(null);
   const [hours, setHours] = useState<OpeningHours>(DEFAULT_SETTINGS.hours);
+  const [loaded, setLoaded] = useState(false);
+  const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
     let active = true;
@@ -137,21 +56,36 @@ const Hero13 = ({ className }: Hero13Props) => {
       if (!active) return;
       setClosure(settings.banner);
       setHours(settings.hours);
+      setLoaded(true);
     });
+    // keep "Open now / Closed" right while the page stays open
+    const timer = window.setInterval(() => setNow(new Date()), 30_000);
     return () => {
       active = false;
+      window.clearInterval(timer);
     };
   }, []);
 
-  const openingStatus = getOpeningStatus(closure, hours);
-  const openingInsight = getOpeningInsight(closure, hours);
-  const isOpenNow = openingStatus.includes("Open now");
-  const { day: todayIndex } = getLondonNow();
+  const status = getOpeningStatus(hours, closure, now);
+  const openingStatus = loaded ? status.short : "Checking opening times…";
+  const openingInsight = status.long;
+  const isOpenNow = loaded && status.isOpen;
+  const { day: todayIndex, today } = getLondonClock(now);
 
+  // Each weekday row shows its next date; days inside the closure read "Closed".
   const openingHoursRows = useMemo(
-    () => WEEK_DAYS.map(({ key, index, label }) => ({ index, day: label, hours: formatDayHours(hours[key]) })),
-    [hours],
+    () =>
+      WEEK_DAYS.map(({ key, index, label }) => {
+        const date = addDays(today, (index - todayIndex + 7) % 7);
+        const holiday = isClosureDay(closure, date);
+        return { index, day: label, hours: holiday ? "Closed" : formatDayHours(hours[key]), holiday };
+      }),
+    [hours, closure, today, todayIndex],
   );
+
+  const closureNote = status.closure
+    ? `Closed for ${closureName(status.closure)}: ${formatShortDate(status.closure.closedFrom)} – ${formatShortDate(status.closure.closedTo)}`
+    : null;
 
   // Force playback on mobile browsers that ignore the initial autoplay.
   useEffect(() => {
@@ -261,7 +195,7 @@ const Hero13 = ({ className }: Hero13Props) => {
           <span
             className={cn(
               "inline-block h-2.5 w-2.5 rounded-full",
-              isOpenNow ? "bg-emerald-400" : "bg-red-500",
+              !loaded ? "bg-white/50" : isOpenNow ? "bg-emerald-400" : "bg-red-500",
             )}
             aria-hidden="true"
           />
@@ -291,9 +225,12 @@ const Hero13 = ({ className }: Hero13Props) => {
             <div className="absolute -top-1.5 left-6 h-3 w-3 rotate-45 border-l border-t border-white/35 bg-white/14" aria-hidden="true" />
             <p className="text-sm font-semibold">Opening times</p>
             <p className="mb-3 mt-1 text-xs text-white/90">{openingInsight}</p>
+            {closureNote && (
+              <p className="mb-3 rounded-lg bg-[rgba(255,74,1,0.18)] px-2.5 py-1.5 text-xs font-medium text-white">{closureNote}</p>
+            )}
 
             <div className="space-y-1.5 text-xs">
-              {openingHoursRows.map(({ index, day, hours }) => (
+              {openingHoursRows.map(({ index, day, hours, holiday }) => (
                 <div
                   key={day}
                   className={cn(
@@ -304,7 +241,7 @@ const Hero13 = ({ className }: Hero13Props) => {
                   <span className="text-white/95">{day}</span>
                   {hours === "Closed" ? (
                     <span className="rounded-full border border-white/35 bg-white/15 px-2 py-0.5 text-[11px] font-medium tracking-wide text-white">
-                      Closed
+                      {holiday ? "Closed (holiday)" : "Closed"}
                     </span>
                   ) : (
                     <span className="text-white/90">{hours}</span>
@@ -399,9 +336,12 @@ const Hero13 = ({ className }: Hero13Props) => {
 
         <p className="text-sm font-semibold">Opening times</p>
         <p className="mb-3 mt-1 text-xs text-white/90">{openingInsight}</p>
+            {closureNote && (
+              <p className="mb-3 rounded-lg bg-[rgba(255,74,1,0.18)] px-2.5 py-1.5 text-xs font-medium text-white">{closureNote}</p>
+            )}
 
         <div className="space-y-1.5 text-xs">
-          {openingHoursRows.map(({ index, day, hours }) => (
+          {openingHoursRows.map(({ index, day, hours, holiday }) => (
             <div
               key={day}
               className={cn(
@@ -412,7 +352,7 @@ const Hero13 = ({ className }: Hero13Props) => {
               <span className="text-white/95">{day}</span>
               {hours === "Closed" ? (
                 <span className="rounded-full border border-white/35 bg-white/15 px-2 py-0.5 text-[11px] font-medium tracking-wide text-white">
-                  Closed
+                  {holiday ? "Closed (holiday)" : "Closed"}
                 </span>
               ) : (
                 <span className="text-white/90">{hours}</span>

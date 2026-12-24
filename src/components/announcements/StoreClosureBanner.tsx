@@ -6,7 +6,9 @@ import {
   formatLongDate,
   formatShortDate,
   getBannerState,
+  getReopenDate,
   loadSiteSettings,
+  type OpeningHours,
   type BannerSettings,
   type BannerState,
 } from "@/lib/site-settings";
@@ -16,8 +18,8 @@ interface BannerCopy {
   text: string;
 }
 
-export const getBannerCopy = (banner: BannerSettings): BannerCopy => {
-  const reopen = addDays(banner.closedTo, 1);
+export const getBannerCopy = (banner: BannerSettings, hours?: OpeningHours): BannerCopy => {
+  const reopen = hours ? getReopenDate(banner, hours) : addDays(banner.closedTo, 1);
   const spansYears = banner.closedFrom.slice(0, 4) !== reopen.slice(0, 4);
   const from = formatLongDate(banner.closedFrom, spansYears);
   const to = formatLongDate(banner.closedTo, spansYears);
@@ -45,12 +47,14 @@ export const getBannerCopy = (banner: BannerSettings): BannerCopy => {
 export default function StoreClosureBanner() {
   const [banner, setBanner] = useState<BannerSettings | null>(null);
   const [state, setState] = useState<BannerState>("hidden");
+  const [hours, setHours] = useState<OpeningHours | null>(null);
 
   useEffect(() => {
     let active = true;
     loadSiteSettings().then((settings) => {
       if (!active) return;
       setBanner(settings.banner);
+      setHours(settings.hours);
       setState(getBannerState(settings.banner));
     });
     return () => {
@@ -63,8 +67,8 @@ export default function StoreClosureBanner() {
   }
 
   const christmas = banner.template === "christmas";
-  const copy = getBannerCopy(banner);
-  const reopen = addDays(banner.closedTo, 1);
+  const copy = getBannerCopy(banner, hours ?? undefined);
+  const reopen = hours ? getReopenDate(banner, hours) : addDays(banner.closedTo, 1);
   const Icon = christmas ? Star : CalendarDays;
 
   return (

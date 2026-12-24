@@ -196,6 +196,36 @@ function gbp_period_key(array $period): string
     return sprintf('%04d-%02d-%02d/%04d-%02d-%02d', $s['year'] ?? 0, $s['month'] ?? 0, $s['day'] ?? 0, $e['year'] ?? 0, $e['month'] ?? 0, $e['day'] ?? 0);
 }
 
+/** [start, end] of a special-hours period as YYYY-MM-DD strings. */
+function gbp_period_range(array $period): array
+{
+    $s = $period['startDate'] ?? [];
+    $e = $period['endDate'] ?? $s;
+    $fmt = fn ($d) => sprintf('%04d-%02d-%02d', $d['year'] ?? 0, $d['month'] ?? 0, $d['day'] ?? 0);
+    return [$fmt($s), $fmt($e)];
+}
+
+/** True when every day from $from to $to is already a closed special-hours day on Google. */
+function gbp_closed_days_cover(array $periods, string $from, string $to): bool
+{
+    $closed = [];
+    foreach ($periods as $p) {
+        if (empty($p['closed'])) {
+            continue;
+        }
+        [$s, $e] = gbp_period_range($p);
+        for ($d = $s; $d <= $e && $d <= $to; $d = date('Y-m-d', strtotime($d . ' +1 day'))) {
+            $closed[$d] = true;
+        }
+    }
+    for ($d = $from; $d <= $to; $d = date('Y-m-d', strtotime($d . ' +1 day'))) {
+        if (empty($closed[$d])) {
+            return false;
+        }
+    }
+    return true;
+}
+
 /**
  * Mirrors the closure banner on Google Business Profile as "special hours" (closed days).
  * Only the closure that the panel itself added is replaced or removed; any other special
@@ -229,7 +259,27 @@ function google_sync_closure(array $banner): ?string
 
     $newKey = null;
     $active = !empty($banner['enabled']) && $banner['closedTo'] >= $today;
+
+    // Someone already marked these days as closed directly on Google: leave their entries
+    // alone (and do not "own" them, so switching the banner off never deletes them).
+    if ($active && !$ours && gbp_closed_days_cover($periods, $banner['closedFrom'], $banner['closedTo'])) {
+        $state['synced_period'] = null;
+        $state['last_sync'] = date('c');
+        google_save_state($state);
+        return 'Google: te dni są już oznaczone w wizytówce jako zamknięte — zostawiam bez zmian.';
+    }
+
     if ($active) {
+        // closed days entered by hand inside the banner's range are replaced by one period
+        $from = $banner['closedFrom'];
+        $to = $banner['closedTo'];
+        $kept = array_values(array_filter($kept, function ($p) use ($from, $to) {
+            if (empty($p['closed'])) {
+                return true;
+            }
+            [$s, $e] = gbp_period_range($p);
+            return !($s >= $from && $e <= $to);
+        }));
         $period = [
             'startDate' => gbp_date($banner['closedFrom']),
             'endDate' => gbp_date($banner['closedTo']),

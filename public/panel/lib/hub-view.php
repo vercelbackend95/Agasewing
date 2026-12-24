@@ -86,7 +86,7 @@ $excerpt = fn (string $text, int $len) => mb_strimwidth(trim(preg_replace('/\s+/
   </a>
 
   <!-- GODZINY -->
-  <a class="tile t-hours" href="#godziny" style="--i:1" data-hours='<?= h(json_encode($settings['hours'])) ?>' data-closed='<?= h(json_encode($bannerNow ? [$banner['closedFrom'], $banner['closedTo']] : null)) ?>'>
+  <a class="tile t-hours" href="#godziny" style="--i:1" data-hours='<?= h(json_encode($settings['hours'])) ?>' data-closed='<?= h(json_encode($bannerOn ? [$banner['closedFrom'], $banner['closedTo']] : null)) ?>'>
     <span class="tile-top"><span class="tile-label">Godziny</span></span>
     <svg class="clock" viewBox="0 0 100 100" aria-hidden="true">
       <circle cx="50" cy="50" r="46" class="clock-face"/>

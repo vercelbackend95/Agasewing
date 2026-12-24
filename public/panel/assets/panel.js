@@ -635,43 +635,47 @@
     const days = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
     const plDays = { monday: "pon", tuesday: "wt", wednesday: "śr", thursday: "czw", friday: "pt", saturday: "sob", sunday: "niedz" };
     const parts = new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Europe/London", hour: "2-digit", minute: "2-digit", second: "2-digit", weekday: "long", hourCycle: "h23",
+      timeZone: "Europe/London", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+      year: "numeric", month: "2-digit", day: "2-digit",
     });
     const hH = hoursTile.querySelector(".hand-h"), hM = hoursTile.querySelector(".hand-m"), hS = hoursTile.querySelector(".hand-s");
     const stateEl = hoursTile.querySelector(".hours-state"), nextEl = hoursTile.querySelector(".hours-next");
     const toMin = (t) => { const [a, b] = t.split(":").map(Number); return a * 60 + b; };
+    const addDays = (iso, n) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+    const dayName = (iso) => days[new Date(iso + "T00:00:00Z").getUTCDay()];
+    const inClosure = (iso) => !!closed && iso >= closed[0] && iso <= closed[1];
+    const dm = (iso) => `${+iso.slice(8)}.${iso.slice(5, 7)}`;
+    // the same rules as the website: weekly hours, and the banner's days are closed
+    const hoursOn = (iso) => { const d = hours[dayName(iso)]; return !d || d.closed || inClosure(iso) ? null : d; };
     const tick = () => {
       const p = Object.fromEntries(parts.formatToParts(new Date()).map((x) => [x.type, x.value]));
-      const h = +p.hour, m = +p.minute, sec = +p.second;
+      const h = +p.hour % 24, m = +p.minute, sec = +p.second;
+      const todayIso = `${p.year}-${p.month}-${p.day}`;
       hH.setAttribute("transform", `rotate(${(h % 12) * 30 + m * 0.5} 50 50)`);
       hM.setAttribute("transform", `rotate(${m * 6 + sec * 0.1} 50 50)`);
       hS.setAttribute("transform", `rotate(${sec * 6} 50 50)`);
-      const today = p.weekday.toLowerCase();
       const now = h * 60 + m;
-      const d = hours[today];
-      let state, next;
-      if (closed) {
-        state = "Zamknięte";
-        const [, to] = closed;
-        next = `urlop do ${+to.slice(8)}.${to.slice(5, 7)}`;
-      } else if (d && !d.closed && now >= toMin(d.open) && now < toMin(d.close)) {
+      const d = hoursOn(todayIso);
+      let state, next = "";
+      if (d && now >= toMin(d.open) && now < toMin(d.close)) {
         state = "Otwarte";
         next = `do ${d.close}`;
       } else {
         state = "Zamknięte";
-        const idx = days.indexOf(today);
-        for (let k = 0; k < 8; k++) {
-          const name = days[(idx + k) % 7];
-          const dd = hours[name];
-          if (!dd || dd.closed) continue;
-          if (k === 0 && now >= toMin(dd.open)) continue;
-          next = `otwieramy ${k === 0 ? "dziś" : k === 1 ? "jutro" : plDays[name]} ${dd.open}`;
+        for (let k = 0; k < 400; k++) {
+          const iso = addDays(todayIso, k);
+          const dd = hoursOn(iso);
+          if (!dd || (k === 0 && now >= toMin(dd.open))) continue;
+          const when = k === 0 ? "dziś" : k === 1 ? "jutro" : k < 7 ? plDays[dayName(iso)] : `${plDays[dayName(iso)]} ${dm(iso)}`;
+          next = `otwieramy ${when} ${dd.open}`;
           break;
         }
+        if (inClosure(todayIso)) next = `urlop do ${dm(closed[1])} · ${next}`;
       }
+      if (closed && !inClosure(todayIso) && state === "Otwarte") next += ` · urlop od ${dm(closed[0])}`;
       hoursTile.classList.toggle("is-open", state === "Otwarte");
       if (stateEl.textContent !== state) stateEl.textContent = state;
-      if (nextEl.textContent !== (next || "")) nextEl.textContent = next || "";
+      if (nextEl.textContent !== next) nextEl.textContent = next;
     };
     tick();
     setInterval(tick, 1000);

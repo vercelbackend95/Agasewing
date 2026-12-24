@@ -255,3 +255,150 @@ export const summarizeHours = (hours: OpeningHours) => {
     closed: joinList(closedDays),
   };
 };
+
+/* ---------- live opening status (weekly hours + closure banner) ---------- */
+
+/** Weekday index (Sunday = 0) of a YYYY-MM-DD date. */
+export const dayIndexOf = (isoDate: string) => toUtcDate(isoDate).getUTCDay();
+
+/** True when the banner closes the shop on that date (whether or not the banner is showing yet). */
+export const isClosureDay = (banner: BannerSettings | null | undefined, isoDate: string) =>
+  !!banner &&
+  banner.enabled &&
+  !!banner.closedFrom &&
+  !!banner.closedTo &&
+  isoDate >= banner.closedFrom &&
+  isoDate <= banner.closedTo;
+
+/** The banner's closure, if it is enabled and not over yet (UK time). */
+export const getActiveClosure = (banner: BannerSettings | null | undefined, now: Date = new Date()) =>
+  banner && getBannerState(banner, now) !== "hidden" ? banner : null;
+
+/** Current UK date, weekday and minutes since midnight. */
+export const getLondonClock = (now: Date = new Date()) => {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: LONDON_TIME_ZONE,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(now);
+  const hour = Number(parts.find((part) => part.type === "hour")?.value ?? 0) % 24;
+  const minute = Number(parts.find((part) => part.type === "minute")?.value ?? 0);
+  const today = getLondonDateString(now);
+  return { today, day: dayIndexOf(today), minutes: hour * 60 + minute };
+};
+
+export interface NextOpening {
+  /** YYYY-MM-DD */
+  date: string;
+  /** days from today (0 = later today) */
+  offset: number;
+  openLabel: string;
+  closeLabel: string;
+}
+
+/** Hours that really apply on a date: null when closed by the weekly hours or by the closure banner. */
+export const getHoursOn = (hours: OpeningHours, banner: BannerSettings | null | undefined, isoDate: string) =>
+  isClosureDay(banner, isoDate) ? null : getDayHours(hours, dayIndexOf(isoDate));
+
+/** First opening at or after `fromDate` (after the current time when fromDate is today). */
+export const getNextOpening = (
+  hours: OpeningHours,
+  banner: BannerSettings | null | undefined,
+  now: Date = new Date(),
+  fromDate?: string,
+): NextOpening | null => {
+  const clock = getLondonClock(now);
+  const start = fromDate && fromDate > clock.today ? fromDate : clock.today;
+  for (let i = 0; i <= 400; i += 1) {
+    const date = addDays(start, i);
+    const day = getHoursOn(hours, banner, date);
+    if (!day) continue;
+    if (date === clock.today && clock.minutes >= day.open) continue;
+    const offset = Math.round((toUtcDate(date).getTime() - toUtcDate(clock.today).getTime()) / 86400000);
+    return { date, offset, openLabel: day.openLabel, closeLabel: day.closeLabel };
+  }
+  return null;
+};
+
+/** The day the shop reopens after the closure (first real opening day after closedTo). */
+export const getReopenDate = (banner: BannerSettings, hours: OpeningHours) => {
+  const after = addDays(banner.closedTo, 1);
+  for (let i = 0; i < 14; i += 1) {
+    const date = addDays(after, i);
+    if (getDayHours(hours, dayIndexOf(date))) return date;
+  }
+  return after;
+};
+
+export interface OpeningStatus {
+  isOpen: boolean;
+  /** Short line for the status pill */
+  short: string;
+  /** Longer line for the opening-times panel */
+  long: string;
+  /** Closure that is on now or coming up, if any */
+  closure: BannerSettings | null;
+  closureNow: boolean;
+}
+
+export const closureName = (banner: BannerSettings) =>
+  banner.template === "christmas" ? "Christmas" : "holiday";
+
+const describeNext = (next: NextOpening) => {
+  const time = formatTime(next.openLabel);
+  if (next.offset === 0) return `opens at ${time}`;
+  if (next.offset === 1) return `opens tomorrow at ${time}`;
+  const weekday = formatLongDate(next.date).split(" ")[0];
+  if (next.offset < 7) return `opens ${weekday} at ${time}`;
+  return `reopens ${weekday} ${formatShortDate(next.date)}`;
+};
+
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** Everything the site says about "open now" in one place, so all sections agree. */
+export const getOpeningStatus = (
+  hours: OpeningHours,
+  banner: BannerSettings | null | undefined,
+  now: Date = new Date(),
+): OpeningStatus => {
+  const clock = getLondonClock(now);
+  const closure = getActiveClosure(banner, now);
+  const closureNow = !!closure && isClosureDay(closure, clock.today);
+  const next = getNextOpening(hours, banner, now);
+
+  if (closureNow && closure) {
+    const reopen = getReopenDate(closure, hours);
+    const label = `${formatLongDate(reopen).split(" ")[0]} ${formatShortDate(reopen)}`;
+    return {
+      isOpen: false,
+      short: `Closed for ${closureName(closure)} • Reopens ${label}`,
+      long: `Closed for ${closureName(closure)} until ${formatShortDate(closure.closedTo)} — reopens ${formatLongDate(reopen)}`,
+      closure,
+      closureNow,
+    };
+  }
+
+  const today = getHoursOn(hours, banner, clock.today);
+  // (the opening-times panel shows the coming closure on its own line)
+  const soon = "";
+
+  if (today && clock.minutes >= today.open && clock.minutes < today.close) {
+    return {
+      isOpen: true,
+      short: `Open now • Closes at ${formatTime(today.closeLabel)}`,
+      long: `Open now — closes ${formatTime(today.closeLabel)}.${soon}`,
+      closure,
+      closureNow,
+    };
+  }
+
+  const nextText = next ? describeNext(next) : "";
+  return {
+    isOpen: false,
+    short: next ? `Closed • ${capitalize(nextText)}` : "Closed",
+    long: `${next ? `Closed now — ${nextText}.` : "Closed now."}${soon}`,
+    closure,
+    closureNow,
+  };
+};

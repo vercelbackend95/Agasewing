@@ -1,15 +1,29 @@
 import { useEffect, useState } from "react";
 
 import MapEmbed from "@/components/location/MapEmbed";
-import { DEFAULT_SETTINGS, loadSiteSettings, summarizeHours, type OpeningHours } from "@/lib/site-settings";
+import {
+  closureName,
+  DEFAULT_SETTINGS,
+  formatLongDate,
+  formatShortDate,
+  getActiveClosure,
+  getReopenDate,
+  loadSiteSettings,
+  summarizeHours,
+  type BannerSettings,
+  type OpeningHours,
+} from "@/lib/site-settings";
 
 export function LocationMap() {
   const [hours, setHours] = useState<OpeningHours>(DEFAULT_SETTINGS.hours);
+  const [banner, setBanner] = useState<BannerSettings | null>(null);
 
   useEffect(() => {
     let active = true;
     loadSiteSettings().then((settings) => {
-      if (active) setHours(settings.hours);
+      if (!active) return;
+      setHours(settings.hours);
+      setBanner(settings.banner);
     });
     return () => {
       active = false;
@@ -17,6 +31,8 @@ export function LocationMap() {
   }, []);
 
   const summary = summarizeHours(hours);
+  const closure = getActiveClosure(banner);
+  const reopen = closure ? getReopenDate(closure, hours) : null;
 
   const address = "4 Victoria Rd, Poole BH12 3BB, United Kingdom";
   const mapQuery = encodeURIComponent(address);
@@ -42,6 +58,11 @@ export function LocationMap() {
                 <div className="mt-4 space-y-1 text-sm font-medium text-slate-700">
                   {summary.open && <p>Open: {summary.open}</p>}
                   {summary.closed && <p>Closed: {summary.closed}.</p>}
+                  {closure && reopen && (
+                    <p className="mt-2 inline-block rounded-lg bg-[rgba(255,74,1,0.10)] px-3 py-1.5 font-semibold text-[rgba(200,58,0,1)]">
+                      Closed for {closureName(closure)}: {formatShortDate(closure.closedFrom)} – {formatShortDate(closure.closedTo)} · reopens {formatLongDate(reopen)}
+                    </p>
+                  )}
                 </div>
                 <div className="mt-4 flex flex-wrap gap-2">
                   <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-700">Walk-ins only</span>
