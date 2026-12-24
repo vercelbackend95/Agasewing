@@ -38,6 +38,13 @@ function google_is_connected(): bool
     return !empty(google_state()['refresh_token']);
 }
 
+/** Connected and a location is chosen: changes can be sent. */
+function google_is_ready(): bool
+{
+    $state = google_state();
+    return google_client() !== null && !empty($state['refresh_token']) && !empty($state['location']);
+}
+
 function google_auth_url(string $state): string
 {
     $client = google_client();
@@ -205,31 +212,82 @@ function gbp_period_range(array $period): array
     return [$fmt($s), $fmt($e)];
 }
 
-/** True when every day from $from to $to is already a closed special-hours day on Google. */
-function gbp_closed_days_cover(array $periods, string $from, string $to): bool
+/** Every date from $from to $to, inclusive. */
+function iso_days(string $from, string $to): array
 {
-    $closed = [];
-    foreach ($periods as $p) {
-        if (empty($p['closed'])) {
+    $days = [];
+    for ($d = $from; $d <= $to && count($days) < 800; $d = date('Y-m-d', strtotime($d . ' +1 day'))) {
+        $days[] = $d;
+    }
+    return $days;
+}
+
+/**
+ * Works out the special hours Google should have.
+ *
+ * - closed days somebody entered directly on Google are never changed or removed
+ * - the panel adds only the days that are still missing, and remembers which ones are its own
+ * - special opening hours inside the closure are replaced, because the shop is closed then
+ * - periods that are over are dropped
+ *
+ * @param string[] $ours keys of the periods the panel added last time
+ * @return array{periods:array, ours:string[], changed:bool}
+ */
+function gbp_plan_closure(array $current, array $ours, array $banner, string $today): array
+{
+    $active = !empty($banner['enabled']) && !empty($banner['closedFrom']) && !empty($banner['closedTo']) && $banner['closedTo'] >= $today;
+    $from = $active ? max($banner['closedFrom'], $today) : '';
+    $to = $active ? $banner['closedTo'] : '';
+
+    $kept = [];
+    $covered = [];
+    foreach ($current as $period) {
+        [$start, $end] = gbp_period_range($period);
+        if (in_array(gbp_period_key($period), $ours, true) || $end < $today) {
             continue;
         }
-        [$s, $e] = gbp_period_range($p);
-        for ($d = $s; $d <= $e && $d <= $to; $d = date('Y-m-d', strtotime($d . ' +1 day'))) {
-            $closed[$d] = true;
+        if ($active && empty($period['closed']) && $start >= $from && $start <= $to) {
+            continue;
+        }
+        $kept[] = $period;
+        if ($active && !empty($period['closed'])) {
+            foreach (iso_days(max($start, $from), min($end, $to)) as $d) {
+                $covered[$d] = true;
+            }
         }
     }
-    for ($d = $from; $d <= $to; $d = date('Y-m-d', strtotime($d . ' +1 day'))) {
-        if (empty($closed[$d])) {
-            return false;
+
+    // the missing days, joined into as few periods as possible
+    $segments = [];
+    foreach ($active ? iso_days($from, $to) : [] as $d) {
+        if (isset($covered[$d])) {
+            continue;
+        }
+        $last = count($segments) - 1;
+        if ($last >= 0 && date('Y-m-d', strtotime($segments[$last][1] . ' +1 day')) === $d) {
+            $segments[$last][1] = $d;
+        } else {
+            $segments[] = [$d, $d];
         }
     }
-    return true;
+    $added = array_map(fn ($s) => ['startDate' => gbp_date($s[0]), 'endDate' => gbp_date($s[1]), 'closed' => true], $segments);
+    $periods = array_merge($kept, $added);
+
+    $keys = function (array $list): array {
+        $k = array_map(fn ($p) => gbp_period_key($p) . (empty($p['closed']) ? 'o' : 'c'), $list);
+        sort($k);
+        return $k;
+    };
+    $upcoming = array_values(array_filter($current, fn ($p) => gbp_period_range($p)[1] >= $today));
+    return [
+        'periods' => $periods,
+        'ours' => array_map('gbp_period_key', $added),
+        'changed' => $keys($upcoming) !== $keys($periods),
+    ];
 }
 
 /**
  * Mirrors the closure banner on Google Business Profile as "special hours" (closed days).
- * Only the closure that the panel itself added is replaced or removed; any other special
- * hours entered directly on Google stay untouched. Past periods are dropped.
  *
  * @return string|null human-readable result, or null when Google is not set up
  */
@@ -239,74 +297,27 @@ function google_sync_closure(array $banner): ?string
     if (empty($state['refresh_token']) || empty($state['location'])) {
         return null;
     }
-    $location = $state['location'];
-    $current = google_api('GET', GBP_INFO_URL . $location . '?readMask=specialHours');
-    $periods = $current['specialHours']['specialHourPeriods'] ?? [];
-
-    $ours = $state['synced_period'] ?? null;
+    $url = GBP_INFO_URL . $state['location'];
     $today = date('Y-m-d');
-    $kept = [];
-    foreach ($periods as $period) {
-        if ($ours && gbp_period_key($period) === $ours) {
-            continue;
-        }
-        $end = $period['endDate'] ?? $period['startDate'] ?? null;
-        if ($end && sprintf('%04d-%02d-%02d', $end['year'], $end['month'], $end['day']) < $today) {
-            continue;
-        }
-        $kept[] = $period;
+    $current = google_api('GET', $url . '?readMask=specialHours')['specialHours']['specialHourPeriods'] ?? [];
+    $plan = gbp_plan_closure($current, array_filter((array) ($state['synced_period'] ?? [])), $banner, $today);
+
+    if ($plan['changed']) {
+        google_api('PATCH', $url . '?updateMask=specialHours', ['specialHours' => ['specialHourPeriods' => $plan['periods']]]);
     }
 
-    $newKey = null;
-    $active = !empty($banner['enabled']) && $banner['closedTo'] >= $today;
-
-    // Someone already marked these days as closed directly on Google: leave their entries
-    // alone (and do not "own" them, so switching the banner off never deletes them).
-    if ($active && !$ours && gbp_closed_days_cover($periods, $banner['closedFrom'], $banner['closedTo'])) {
-        $state['synced_period'] = null;
-        $state['last_sync'] = date('c');
-        google_save_state($state);
-        return 'Google: te dni są już oznaczone w wizytówce jako zamknięte — zostawiam bez zmian.';
-    }
-
-    if ($active) {
-        // closed days entered by hand inside the banner's range are replaced by one period
-        $from = $banner['closedFrom'];
-        $to = $banner['closedTo'];
-        $kept = array_values(array_filter($kept, function ($p) use ($from, $to) {
-            if (empty($p['closed'])) {
-                return true;
-            }
-            [$s, $e] = gbp_period_range($p);
-            return !($s >= $from && $e <= $to);
-        }));
-        $period = [
-            'startDate' => gbp_date($banner['closedFrom']),
-            'endDate' => gbp_date($banner['closedTo']),
-            'closed' => true,
-        ];
-        $newKey = gbp_period_key($period);
-        $kept = array_values(array_filter($kept, fn ($p) => gbp_period_key($p) !== $newKey));
-        $kept[] = $period;
-    }
-
-    if (!$ours && !$active) {
-        return 'Google: nic do zmiany.';
-    }
-
-    google_api(
-        'PATCH',
-        GBP_INFO_URL . $location . '?updateMask=specialHours',
-        ['specialHours' => ['specialHourPeriods' => $kept]]
-    );
-
-    $state['synced_period'] = $newKey;
+    $state = google_state(); // the calls above may have refreshed the access token
+    $state['synced_period'] = $plan['ours'];
     $state['last_sync'] = date('c');
     google_save_state($state);
 
-    return $active
-        ? 'Google: dni zamknięcia ustawione w wizytówce (' . polish_date($banner['closedFrom']) . ' – ' . polish_date($banner['closedTo']) . ').'
-        : 'Google: dni zamknięcia usunięte z wizytówki.';
+    if (!empty($banner['enabled']) && $banner['closedTo'] >= $today) {
+        $range = polish_date($banner['closedFrom']) . ' – ' . polish_date($banner['closedTo']);
+        return $plan['changed']
+            ? 'Google: dni zamknięcia ustawione w wizytówce (' . $range . ').'
+            : 'Google: wizytówka ma już te dni zamknięcia (' . $range . ').';
+    }
+    return $plan['changed'] ? 'Google: dni zamknięcia usunięte z wizytówki.' : 'Google: nic do zmiany.';
 }
 
 function gbp_time(string $hhmm): array
@@ -350,6 +361,7 @@ function google_sync_hours(array $hours): ?string
         ['regularHours' => ['periods' => $periods]]
     );
 
+    $state = google_state(); // the call above may have refreshed the access token
     $state['last_sync'] = date('c');
     $state['hours_synced'] = date('c');
     google_save_state($state);

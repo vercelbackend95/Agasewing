@@ -86,17 +86,78 @@ function sync_status(): array
     return read_json(SYNC_FILE, []);
 }
 
+/** What Google should currently have; compared with what was last accepted. */
+function sync_fingerprint(string $kind, array $settings): string
+{
+    $location = (string) (google_state()['location'] ?? '');
+    if ($kind === 'hours') {
+        return md5($location . json_encode($settings['hours'] ?? []));
+    }
+    $b = $settings['banner'] ?? [];
+    return md5($location . (empty($b['enabled']) ? 'off' : ($b['closedFrom'] ?? '') . '/' . ($b['closedTo'] ?? '')));
+}
+
+/** Is the closure banner switched on and not over yet? */
+function banner_active(array $settings): bool
+{
+    $b = $settings['banner'] ?? [];
+    return !empty($b['enabled']) && ($b['closedTo'] ?? '') >= date('Y-m-d');
+}
+
+/** Did somebody answer "yes" to publishing exactly these closed days on Google? */
+function banner_google_approved(array $settings): bool
+{
+    return (sync_status()['approved'] ?? '') === sync_fingerprint('banner', $settings);
+}
+
+/** Remembers the answer to "publish on Google too?" for the banner as it is now. */
+function banner_google_approve(array $settings, bool $yes): void
+{
+    $fp = $yes ? sync_fingerprint('banner', $settings) : '';
+    update_json(SYNC_FILE, function (array &$s) use ($fp) {
+        $s['approved'] = $fp;
+    });
+}
+
+/** Closed days that the panel itself put on Google and that are not over yet. */
+function google_has_our_closure(): bool
+{
+    foreach ((array) (google_state()['synced_period'] ?? []) as $key) {
+        if (substr((string) $key, 11) >= date('Y-m-d')) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Does Google still need this change?
+ * Banner: only after a "yes"; when it is switched off, the days the panel added are taken back.
+ */
+function sync_needed(string $kind, array $settings): bool
+{
+    $s = sync_status()[$kind] ?? null;
+    if ($kind === 'banner') {
+        if (!banner_active($settings)) {
+            return empty($settings['banner']['enabled']) && google_has_our_closure();
+        }
+        return banner_google_approved($settings) && (empty($s['ok']) || ($s['fp'] ?? '') !== sync_fingerprint($kind, $settings));
+    }
+    return $s !== null && (empty($s['ok']) || (isset($s['fp']) && $s['fp'] !== sync_fingerprint($kind, $settings)));
+}
+
 /**
  * Runs a Google update and remembers whether it worked. When it fails, the panel retries on its own
  * (see google_retry_pending) until Google accepts it.
  */
-function google_sync_tracked(string $kind, callable $sync): ?string
+function google_sync_tracked(string $kind, array $settings): ?string
 {
+    $fp = sync_fingerprint($kind, $settings);
     try {
-        $result = $sync();
+        $result = $kind === 'hours' ? google_sync_hours($settings['hours']) : google_sync_closure($settings['banner']);
         if ($result !== null) {
-            update_json(SYNC_FILE, function (array &$s) use ($kind) {
-                $s[$kind] = ['ok' => true, 'at' => date('c'), 'tries' => 0];
+            update_json(SYNC_FILE, function (array &$s) use ($kind, $fp) {
+                $s[$kind] = ['ok' => true, 'at' => date('c'), 'tries' => 0, 'fp' => $fp];
             });
         }
         return $result;
@@ -109,30 +170,68 @@ function google_sync_tracked(string $kind, callable $sync): ?string
     }
 }
 
-/** Quietly retries Google updates that failed earlier (at most every 15 minutes). */
+/**
+ * Sends anything Google does not have yet. Runs when the panel opens and, in the background, when
+ * somebody visits the website, so it does not depend on anyone logging in. At most every 15 minutes,
+ * every hour after eight failures.
+ */
 function google_retry_pending(array $settings): void
 {
     $google = google_state();
     if (empty($google['refresh_token']) || empty($google['location'])) {
         return;
     }
-    $jobs = [
-        'banner' => fn () => google_sync_closure($settings['banner']),
-        'hours' => fn () => google_sync_hours($settings['hours']),
-    ];
-    foreach (sync_status() as $kind => $s) {
-        if (!isset($jobs[$kind]) || !empty($s['ok']) || strtotime($s['at'] ?? 'now') > time() - 15 * 60) {
+    foreach (['banner', 'hours'] as $kind) {
+        if (!sync_needed($kind, $settings)) {
+            continue;
+        }
+        // claim the attempt first, so that simultaneous visits do not all call Google
+        $mine = update_json(SYNC_FILE, function (array &$s) use ($kind) {
+            $wait = (int) ($s[$kind]['tries'] ?? 0) > 8 ? 3600 : 900;
+            $last = max(strtotime($s['claimed'][$kind] ?? '') ?: 0, empty($s[$kind]['ok']) ? (strtotime($s[$kind]['at'] ?? '') ?: 0) : 0);
+            if ($last > time() - $wait) {
+                return false;
+            }
+            $s['claimed'][$kind] = date('c');
+            return true;
+        });
+        if (!$mine) {
             continue;
         }
         try {
-            google_sync_tracked($kind, $jobs[$kind]);
+            google_sync_tracked($kind, $settings);
             log_activity(null, 'google', $kind === 'banner'
-                ? 'Google przyjął zmianę baneru (ponowna próba się udała)'
-                : 'Google przyjął nowe godziny otwarcia (ponowna próba się udała)', 'google');
+                ? 'Panel sam wysłał dni zamknięcia do Google'
+                : 'Panel sam wysłał godziny otwarcia do Google', 'google');
         } catch (Throwable $e) {
             // stays pending; shown on the tab
         }
     }
+}
+
+/** Status line under "Zapisz" in the Baner and Godziny sections. */
+function sync_line(string $kind, array $settings): string
+{
+    $s = sync_status()[$kind] ?? null;
+    if (empty(google_state()['refresh_token'])) {
+        return '<span class="sync warn">⚠️ Połączenie z Google wygasło. Zmiany nie trafią do wizytówki, dopóki nie połączysz panelu ponownie (Zaawansowane → Google).</span>';
+    }
+    $needed = sync_needed($kind, $settings);
+    if ($needed && $s && empty($s['ok'])) {
+        return '<span class="sync warn">⚠️ Google jeszcze nie przyjął zmiany: ' . h(google_error_hint((string) ($s['error'] ?? ''))) . ' Panel ponawia próbę sam.</span>';
+    }
+    if ($needed) {
+        return '<span class="sync warn">⚠️ Google nie ma jeszcze tej zmiany. Panel wyśle ją sam w ciągu 15 minut.</span>';
+    }
+    if ($kind === 'banner') {
+        if (!banner_active($settings)) {
+            return '';
+        }
+        if (!banner_google_approved($settings)) {
+            return '<span class="sync warn">Tych dni zamknięcia nie opublikowano jeszcze w Google. <button class="link-btn" type="submit" form="google-publish">Opublikuj w Google</button></span>';
+        }
+    }
+    return $s ? '<span class="sync ok">✓ Google ma ' . ($kind === 'banner' ? 'aktualne dni zamknięcia' : 'aktualne godziny') . ' (' . h(polish_when(strtotime($s['at']))) . ')</span>' : '';
 }
 
 /** Friendly Polish explanation of a Google API error. */
@@ -142,7 +241,7 @@ function google_error_hint(string $error): string
         return 'W Google Cloud trzeba włączyć „My Business Business Information API”.';
     }
     if (preg_match('/\b429\b|quota|RESOURCE_EXHAUSTED/i', $error)) {
-        return 'Google jeszcze nie zatwierdził dostępu do API, albo chwilowo blokuje zbyt wiele zapytań.';
+        return 'Google chwilowo odrzuca zapytania z panelu (limit API).';
     }
     if (preg_match('/invalid_grant|\b401\b|UNAUTHENTICATED/i', $error)) {
         return 'Połączenie z Google wygasło — połącz panel ponownie w zakładce Google.';
@@ -220,7 +319,7 @@ function activity_feed(array $user, ?string $since, array $settings, array $mess
 
     // A Google update still waiting is worth knowing about
     foreach (sync_status() as $kind => $s) {
-        if (empty($s['ok']) && in_array($kind, ['banner', 'hours'], true)) {
+        if (in_array($kind, ['banner', 'hours'], true) && empty($s['ok']) && sync_needed($kind, $settings)) {
             $items[] = ['at' => strtotime($s['at'] ?? 'now'), 'icon' => '⚠️', 'kind' => 'warning', 'tab' => $kind === 'banner' ? 'baner' : 'godziny',
                 'text' => ($kind === 'banner' ? 'Baner czeka' : 'Godziny czekają') . ' na wysłanie do Google — panel ponawia próbę sam'];
         }

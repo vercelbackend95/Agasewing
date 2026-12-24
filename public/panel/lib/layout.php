@@ -19,7 +19,7 @@ function render_head(string $title): void
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/panel/assets/panel.css?v=9">
+  <link rel="stylesheet" href="/panel/assets/panel.css?v=10">
 </head>
 <body>
 <?php
@@ -36,7 +36,7 @@ function render_flashes(): void
 function render_foot(): void
 {
     ?>
-<script src="/panel/assets/panel.js?v=9" defer></script>
+<script src="/panel/assets/panel.js?v=10" defer></script>
 </body>
 </html>
 <?php

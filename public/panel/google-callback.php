@@ -34,7 +34,14 @@ try {
         $claims = json_decode(base64_decode(strtr($parts[1] ?? '', '-_', '+/')), true);
         $email = is_array($claims) ? (string) ($claims['email'] ?? '') : '';
     }
-    google_save_state([
+    // keep what the panel already set on Google, so that it can still update or remove it
+    $before = google_state();
+    $same = $email !== '' && ($before['email'] ?? '') === $email;
+    google_save_state(array_filter([
+        'synced_period' => $before['synced_period'] ?? null,
+        'location' => $same ? ($before['location'] ?? null) : null,
+        'location_title' => $same ? ($before['location_title'] ?? null) : null,
+    ]) + [
         'refresh_token' => $tokens['refresh_token'],
         'access_token' => $tokens['access_token'] ?? null,
         'access_expires' => time() + (int) ($tokens['expires_in'] ?? 3600),

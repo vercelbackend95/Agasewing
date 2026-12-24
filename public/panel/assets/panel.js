@@ -76,9 +76,11 @@
     const reopenInfo = document.getElementById("reopen-info");
     const reopenDate = document.getElementById("reopen-date");
     const preview = document.getElementById("banner-preview");
+    const submit = document.getElementById("banner-submit");
 
     const render = () => {
       const on = enabled.checked;
+      submit.textContent = on ? "Opublikuj baner" : "Wyłącz baner";
       fields.classList.toggle("is-off", !on);
       offNote.classList.toggle("is-off-note", !on);
       const template = bannerForm.querySelector('input[name="template"]:checked')?.value || "holiday";
@@ -92,7 +94,11 @@
         return;
       }
 
-      const reopen = addDays(to.value, 1);
+      // first day after the closure that is open in the weekly hours, as on the website
+      const week = JSON.parse(document.querySelector(".t-hours")?.dataset.hours || "{}");
+      const names = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+      let reopen = addDays(to.value, 1);
+      for (let i = 0; i < 7 && week[names[new Date(`${reopen}T00:00:00Z`).getUTCDay()]]?.closed; i++) reopen = addDays(reopen, 1);
       reopenInfo.hidden = false;
       reopenDate.textContent = longPl(reopen);
 
@@ -118,7 +124,7 @@
             <span class="pv-chip alt">Open ${longEn(reopen).split(" ")[0]} ${shortEn(reopen)}</span>
           </div>
         </div>
-        <div class="pv-caption">Napis jest po angielsku, tak jak cała strona. Baner pojawi się od razu po zapisaniu i zniknie sam w dniu ponownego otwarcia.</div>`;
+        <div class="pv-caption">Napis jest po angielsku, tak jak cała strona. Baner pojawi się od razu po opublikowaniu i zniknie sam w dniu ponownego otwarcia.</div>`;
     };
 
     bannerForm.addEventListener("input", render);
@@ -564,8 +570,14 @@
     dialog.querySelectorAll("[data-close]").forEach((btn) => btn.addEventListener("click", () => dialog.close()));
     // tap on the dark backdrop closes it
     dialog.addEventListener("click", (e) => {
-      if (e.target === dialog) dialog.close();
+      if (e.target === dialog && !("mustAnswer" in dialog.dataset)) dialog.close();
     });
+    // a question that leads to the next one: Esc means "no" instead of leaving it open
+    if ("mustAnswer" in dialog.dataset)
+      dialog.addEventListener("cancel", (e) => {
+        e.preventDefault();
+        dialog.querySelector("[data-dismiss]").click();
+      });
   });
   document.querySelectorAll("dialog[data-autoopen]").forEach((dialog) => {
     if (typeof dialog.showModal === "function") dialog.showModal();

@@ -38,7 +38,10 @@ Przy kolejnych wdrożeniach `dist/` nie nadpisze danych panelu (`panel/data/*.js
    `https://sewingataga.co.uk/panel/google-callback.php`
 5. W panelu: zakładka **Google** → „Ustawienia techniczne” → wpisz Client ID i Client secret → **Połącz z Google**.
 
-Panel zmienia tylko okres zamknięcia, który sam dodał. Inne godziny specjalne wpisane ręcznie w Google zostają.
+Po „Opublikuj baner” panel pyta „Czy opublikować też na profilu firmy w Google?”. Bez odpowiedzi „Tak” nic nie wysyła.
+Po „Tak” ponawia wysyłkę sam (przy wejściu do panelu i w tle przy odwiedzinach strony), aż Google ją przyjmie.
+Wyłączenie banera usuwa z Google dni zamknięcia, które dodał panel.
+Dni zamknięcia wpisane ręcznie w Google zostają; panel dopisuje tylko brakujące. Specjalne godziny otwarcia w dniach zamknięcia są zastępowane.
 Zapis w zakładce **Godziny** nadpisuje godziny regularne w Google tym, co jest w panelu.
 
 ## Facebook (publikacja banera)
@@ -50,7 +53,7 @@ Zapis w zakładce **Godziny** nadpisuje godziny regularne w Google tym, co jest 
    `https://sewingataga.co.uk/panel/facebook-callback.php`
 3. W panelu: zakładka **Facebook** → „Ustawienia techniczne” → App ID i App secret → **Połącz z Facebookiem** → zaznacz stronę firmy.
 
-Po zapisie włączonego banera panel pyta „Czy opublikować też na Facebooku?”. Treść dobiera się do szablonu
+Po opublikowaniu banera (i po pytaniu o Google) panel pyta „Czy opublikować też na Facebooku?”. Treść dobiera się do szablonu
 (Święta / Urlop), można ją poprawić, a po publikacji panel pokazuje link do posta.
 
 ## Galeria, wiadomości, opinie, statystyki
@@ -69,3 +72,9 @@ Po zapisie włączonego banera panel pyta „Czy opublikować też na Facebooku?
 - `public/panel/` — panel (PHP), `lib/` i `data/` są zablokowane dla przeglądarki.
 - `src/lib/site-settings.ts` — typy, pobieranie ustawień, daty.
 - `src/pages/panel/defaults.json.ts` — buduje `panel/defaults.json` (punkt startowy panelu).
+
+## Wgrywanie na serwer (GitHub Actions)
+
+Każdy push na `main` buduje stronę i wgrywa ją na seohost (`.github/workflows/deploy.yml`, `scripts/deploy.py`).
+Potrzebne sekrety repozytorium: `FTP_USER`, `FTP_PASSWORD`.
+Wdrożenie niczego nie usuwa i nie rusza: `panel/data`, `panel/setup-key.php`, `uploads`, `api`.

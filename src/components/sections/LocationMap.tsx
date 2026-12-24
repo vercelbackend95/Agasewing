@@ -7,7 +7,9 @@ import {
   formatLongDate,
   formatShortDate,
   getActiveClosure,
+  getLondonDateString,
   getReopenDate,
+  isClosureDay,
   loadSiteSettings,
   summarizeHours,
   type BannerSettings,
@@ -33,6 +35,12 @@ export function LocationMap() {
   const summary = summarizeHours(hours);
   const closure = getActiveClosure(banner);
   const reopen = closure ? getReopenDate(closure, hours) : null;
+  const closedNow = isClosureDay(closure, getLondonDateString());
+  const closureLine = closure && reopen && (
+    <p className="my-2 rounded-lg bg-[rgba(255,74,1,0.10)] px-3 py-1.5 font-semibold text-[rgba(200,58,0,1)]">
+      {closedNow ? "Closed now for" : "Closed for"} {closureName(closure)}: {formatShortDate(closure.closedFrom)} – {formatShortDate(closure.closedTo)} · reopens {formatLongDate(reopen)}
+    </p>
+  );
 
   const address = "4 Victoria Rd, Poole BH12 3BB, United Kingdom";
   const mapQuery = encodeURIComponent(address);
@@ -56,13 +64,10 @@ export function LocationMap() {
                   <p className="text-base">United Kingdom</p>
                 </div>
                 <div className="mt-4 space-y-1 text-sm font-medium text-slate-700">
-                  {summary.open && <p>Open: {summary.open}</p>}
-                  {summary.closed && <p>Closed: {summary.closed}.</p>}
-                  {closure && reopen && (
-                    <p className="mt-2 inline-block rounded-lg bg-[rgba(255,74,1,0.10)] px-3 py-1.5 font-semibold text-[rgba(200,58,0,1)]">
-                      Closed for {closureName(closure)}: {formatShortDate(closure.closedFrom)} – {formatShortDate(closure.closedTo)} · reopens {formatLongDate(reopen)}
-                    </p>
-                  )}
+                  {closedNow && closureLine}
+                  {summary.open && <p>{closedNow ? "Usual hours" : "Open"}: {summary.open}</p>}
+                  {summary.closed && <p>{closedNow ? "Usually closed" : "Closed"}: {summary.closed}.</p>}
+                  {!closedNow && closureLine}
                 </div>
                 <div className="mt-4 flex flex-wrap gap-2">
                   <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-700">Walk-ins only</span>

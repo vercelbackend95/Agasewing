@@ -277,6 +277,9 @@ input[type="date"] { min-height: 50px; }
 .modal-card p { margin: 0; }
 .modal-icon { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; font-weight: 800; font-size: 1.5rem; color: #fff; }
 .modal-icon-fb { background: #1877f2; font-family: Arial, sans-serif; }
+.modal-icon-google { background: #1a73e8; font-family: Arial, sans-serif; }
+.modal-dates { font-weight: 700; font-size: 1.1rem; padding: 12px 14px; border-radius: 14px; background: #fff0ea; }
+.link-btn { border: 0; background: none; padding: 6px 0; font: inherit; font-weight: 700; color: inherit; text-decoration: underline; cursor: pointer; }
 .modal-icon-ok { background: var(--green); border-radius: 50%; }
 .modal-text { width: 100%; resize: vertical; font: inherit; line-height: 1.5; min-height: 200px; }
 .modal-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; margin-top: 4px; }

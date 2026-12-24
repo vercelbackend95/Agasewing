@@ -81,22 +81,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $settings['updatedBy'] = $user['name'];
                 write_json(SETTINGS_FILE, $settings);
                 flash('success', $enabled
-                    ? 'Zapisano! Baner jest już widoczny na stronie.'
-                    : 'Zapisano! Baner został wyłączony na stronie.');
+                    ? 'Opublikowano! Baner i dni zamknięcia są już widoczne na całej stronie.'
+                    : 'Baner został wyłączony. Strona pokazuje znów zwykłe godziny.');
                 log_activity($user, 'banner', $enabled
-                    ? 'włączony baner „' . ($template === 'christmas' ? 'Święta' : 'Urlop') . '” (' . date('j.m', strtotime($settings['banner']['closedFrom'])) . '–' . date('j.m', strtotime($settings['banner']['closedTo'])) . ')'
+                    ? 'opublikowany baner „' . ($template === 'christmas' ? 'Święta' : 'Urlop') . '” (' . date('j.m', strtotime($settings['banner']['closedFrom'])) . '–' . date('j.m', strtotime($settings['banner']['closedTo'])) . ')'
                     : 'wyłączony baner', 'baner');
-                try {
-                    $banner = $settings['banner'];
-                    $result = google_sync_tracked('banner', fn () => google_sync_closure($banner));
-                    if ($result) {
-                        flash('success', $result);
+                unset($_SESSION['google_offer'], $_SESSION['fb_offer']);
+                if ($enabled) {
+                    // asked one after another: first Google, then Facebook (each only when connected)
+                    $_SESSION['google_offer'] = google_is_ready();
+                    $_SESSION['fb_offer'] = facebook_is_ready();
+                } elseif (google_is_ready() && sync_needed('banner', $settings)) {
+                    // the closed days the panel put on Google must go away together with the banner
+                    try {
+                        flash('success', (string) google_sync_tracked('banner', $settings));
+                    } catch (Throwable $e) {
+                        flash('error', 'Strona zaktualizowana, ale Google jeszcze nie przyjął zmiany (' . google_error_hint($e->getMessage()) . ') Panel sam spróbuje ponownie.');
                     }
-                } catch (Throwable $e) {
-                    flash('error', 'Strona zaktualizowana, ale Google jeszcze nie przyjął zmiany (' . google_error_hint($e->getMessage()) . ') Panel sam spróbuje ponownie.');
-                }
-                if ($enabled && facebook_is_ready()) {
-                    $_SESSION['fb_offer'] = true; // ask "publish on Facebook too?"
                 }
                 redirect('/panel/#baner');
 
@@ -139,7 +140,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash('success', 'Zapisano! Nowe godziny otwarcia są już widoczne na stronie.');
                 log_activity($user, 'hours', 'nowe godziny otwarcia', 'godziny');
                 try {
-                    $result = google_sync_tracked('hours', fn () => google_sync_hours($hours));
+                    $result = google_sync_tracked('hours', $settings);
                     if ($result) {
                         flash('success', $result);
                     }
@@ -221,6 +222,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ? 'Zapisano! Nowe ceny są już widoczne na stronie.'
                     : 'Zapisano — nic się nie zmieniło.');
                 redirect('/panel/#cennik');
+
+            case 'google_publish':
+                $settings = load_settings();
+                unset($_SESSION['google_offer']);
+                if (!banner_active($settings)) {
+                    redirect('/panel/#baner');
+                }
+                if (($_POST['answer'] ?? '') !== 'yes') {
+                    if (sync_needed('banner', $settings)) {
+                        banner_google_approve($settings, false); // stop retrying what was just declined
+                    }
+                    redirect('/panel/#baner');
+                }
+                if (!google_is_ready()) {
+                    flash('error', 'Najpierw połącz panel z Google.');
+                    redirect('/panel/#google');
+                }
+                banner_google_approve($settings, true);
+                try {
+                    flash('success', (string) google_sync_tracked('banner', $settings));
+                    log_activity($user, 'google', 'dni zamknięcia opublikowane w Google', 'baner');
+                } catch (Throwable $e) {
+                    flash('error', 'Google jeszcze nie przyjął zmiany (' . google_error_hint($e->getMessage()) . ') Panel sam spróbuje ponownie.');
+                }
+                redirect('/panel/#baner');
 
             case 'fb_publish':
                 $message = trim(str_replace("\r\n", "\n", (string) ($_POST['message'] ?? '')));
@@ -450,22 +476,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 google_save_state($state);
                 unset($_SESSION['gbp_locations']);
                 flash('success', 'Wybrano wizytówkę „' . $allowed[$choice] . '”.');
-                $result = google_sync_closure(load_settings()['banner']);
-                if ($result) {
-                    flash('success', $result);
-                }
+                $_SESSION['google_offer'] = banner_active(load_settings());
                 redirect('/panel/#google');
 
             case 'google_sync':
                 $current = load_settings();
                 $back = in_array($_POST['back'] ?? '', ['baner', 'godziny', 'google'], true) ? $_POST['back'] : 'google';
-                $result = google_sync_tracked('banner', fn () => google_sync_closure($current['banner']));
+                if (banner_active($current)) {
+                    banner_google_approve($current, true); // the button says it sends the banner too
+                }
+                $result = google_sync_tracked('banner', $current);
                 if ($result === null) {
                     flash('success', 'Najpierw połącz panel z Google.');
                     redirect('/panel/#google');
                 }
                 flash('success', $result);
-                flash('success', google_sync_tracked('hours', fn () => google_sync_hours($current['hours'])) ?? '');
+                flash('success', google_sync_tracked('hours', $current) ?? '');
                 redirect('/panel/#' . $back);
 
             case 'google_disconnect':
@@ -477,7 +503,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         // ignore — we forget the token anyway
                     }
                 }
-                google_save_state([]);
+                google_save_state(array_filter(['synced_period' => $state['synced_period'] ?? null]));
                 flash('success', 'Rozłączono z Google.');
                 redirect('/panel/#google');
 
@@ -560,9 +586,8 @@ $gallery = gallery_items($settings);
 $facebook = facebook_state();
 $facebookApp = facebook_app();
 $facebookPages = $_SESSION['fb_pages'] ?? [];
-$fbOffer = !empty($_SESSION['fb_offer']) && facebook_is_ready() && !empty($banner['enabled']);
 $fbPosted = (string) ($_SESSION['fb_posted'] ?? '');
-unset($_SESSION['fb_offer'], $_SESSION['fb_posted']);
+unset($_SESSION['fb_posted']);
 $google = google_state();
 $googleClient = google_client();
 
@@ -578,14 +603,7 @@ if ($googleClient && !empty($google['refresh_token']) && empty($google['location
             $google['location_title'] = $locations[0]['title'];
             google_save_state($google);
             unset($_SESSION['gbp_locations']);
-            try {
-                $result = google_sync_closure($banner);
-                if ($result) {
-                    flash('success', $result);
-                }
-            } catch (Throwable $e) {
-                flash('error', 'Nie udało się zaktualizować Google: ' . $e->getMessage());
-            }
+            $_SESSION['google_offer'] = banner_active($settings);
             $google = google_state();
         }
     } catch (Throwable $e) {
@@ -612,9 +630,16 @@ if ($googleClient && !empty($google['refresh_token']) && !empty($google['locatio
 }
 $unseenReviews = unseen_reviews($reviews);
 
+// Questions after "Opublikuj baner": Google first (it stays until answered), then Facebook
+$googleOffer = !empty($_SESSION['google_offer']) && google_is_ready() && banner_active($settings);
+$fbOffer = false;
+if (!$googleOffer) {
+    $fbOffer = !empty($_SESSION['fb_offer']) && facebook_is_ready() && banner_active($settings);
+    unset($_SESSION['google_offer'], $_SESSION['fb_offer']);
+}
+
 // Google updates that failed earlier are retried quietly; then the "what's new" feed
 google_retry_pending($settings);
-$sync = sync_status();
 mark_device_as_owner();
 $since = visit_since($user);
 $feed = activity_feed($user, $since, $settings, $messages, $reviews);
@@ -745,13 +770,12 @@ render_head('Panel');
 
       <div class="card-foot">
         <span class="hint">
-          <?php if ($googleClient && !empty($google['location'])): ?>📍 Zapis automatycznie aktualizuje też wizytówkę Google.
-            <?php $bs = $sync['banner'] ?? null; if ($bs && !empty($bs['ok'])): ?><span class="sync ok">✓ Google ma aktualny baner (<?= h(polish_when(strtotime($bs['at']))) ?>)</span>
-            <?php elseif ($bs): ?><span class="sync warn">⚠️ Google jeszcze nie przyjął zmiany: <?= h(google_error_hint((string) ($bs['error'] ?? ''))) ?> Panel ponawia próbę sam co 15 min.</span><?php endif; ?>
+          <?php if ($googleClient && !empty($google['location'])): ?>📍 Po publikacji zapytam, czy pokazać te dni zamknięcia też w Google.
+            <?= sync_line('banner', $settings) ?>
           <?php endif; ?>
-          <?php if (facebook_is_ready()): ?><br>👍 Po zapisie zapytam, czy opublikować też post na Facebooku.<?php endif; ?>
+          <?php if (facebook_is_ready()): ?><br>👍 Potem zapytam o post na Facebooku.<?php endif; ?>
         </span>
-        <button class="btn btn-primary btn-lg" type="submit">Zapisz baner</button>
+        <button class="btn btn-primary btn-lg" type="submit" id="banner-submit"><?= !empty($banner['enabled']) ? 'Opublikuj baner' : 'Wyłącz baner' ?></button>
       </div>
     </form>
   </section>
@@ -788,7 +812,7 @@ render_head('Panel');
 
       <div class="card-foot">
         <?php if ($googleClient && !empty($google['location'])): ?>
-          <span class="hint">📍 Zapis zaktualizuje też wizytówkę Google.</span>
+          <span class="hint">📍 Zapis zaktualizuje też wizytówkę Google. <?= sync_line('hours', $settings) ?></span>
         <?php else: ?>
           <span class="hint"></span>
         <?php endif; ?>
@@ -1313,6 +1337,27 @@ render_head('Panel');
   </p>
 </main>
 
+<form method="post" id="google-publish" hidden>
+  <?= csrf_field() ?>
+  <input type="hidden" name="action" value="google_publish">
+  <input type="hidden" name="answer" value="yes">
+</form>
+<?php if ($googleOffer): ?>
+<dialog class="modal" id="google-offer" data-autoopen data-must-answer>
+  <form method="post" class="modal-card">
+    <?= csrf_field() ?>
+    <input type="hidden" name="action" value="google_publish">
+    <div class="modal-icon modal-icon-google">G</div>
+    <h2>Czy opublikować też na profilu firmy w Google?</h2>
+    <p class="muted">W wizytówce „<?= h($google['location_title'] ?? '') ?>” i w Mapach Google sklep będzie oznaczony jako zamknięty:</p>
+    <p class="modal-dates"><?= h(polish_date($banner['closedFrom'])) ?> – <?= h(polish_date($banner['closedTo'])) ?></p>
+    <div class="modal-actions">
+      <button class="btn btn-ghost btn-lg" type="submit" name="answer" value="no" data-dismiss>Nie</button>
+      <button class="btn btn-primary btn-lg" type="submit" name="answer" value="yes">Tak, opublikuj</button>
+    </div>
+  </form>
+</dialog>
+<?php endif; ?>
 <?php if ($fbOffer): ?>
 <dialog class="modal" id="fb-offer" data-autoopen>
   <form method="post" class="modal-card">
